@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ActiveControls } from "./controls";
 import { Scene } from "./scene/Scene";
@@ -14,6 +14,8 @@ import { FLOORS } from "./config/layout";
 import { loadCachedContent, loadSoundtrack } from "./content/load";
 import { applyCuration, type CurationManifest } from "./content/curation";
 import { applySoundtrack } from "./content/soundtrack";
+import { nextPassageRoute, passageFromRoom, passageRebase } from "./model/passage";
+import { audioEngine } from "./audio/AudioEngine";
 import type { MusicManifest } from "./content/types";
 import { loadCuration, onCurationChange } from "./content/loadCuration";
 import { EYE_HEIGHT } from "./geometry/hexagon";
@@ -47,7 +49,35 @@ export default function App() {
   const room = rooms.get(currentRoomId) ?? rooms.get("floor-1:atrium")!;
   const floorTitle = floorTitles.get(room.floorLevel) ?? `Floor ${room.floorLevel}`;
 
-  useAudio(room, rooms, museum.houseMusic);
+  // The service passage (§2.8): opening off its configured hallways until the
+  // lever in its boiler room moves it.
+  const passageRoute = useMuseumStore((s) => s.passageRoute);
+  const passage = useMemo(
+    () =>
+      museum.passage && passageRoute
+        ? { ...museum.passage, hallways: passageRoute }
+        : museum.passage,
+    [museum.passage, passageRoute],
+  );
+  const passageHere = useMemo(
+    () => passageFromRoom(passage, hallways, room.id)?.here,
+    [passage, hallways, room.id],
+  );
+  useAudio(room, rooms, museum.houseMusic, passageHere?.hallway.ends[1].roomId);
+
+  // The lever: pick two other hallways (on different floors) and move the doors
+  // there, re-basing the visitor — who is standing in the boiler room — into
+  // their side's new room in the same commit. Nothing in view changes.
+  const leverPulls = useMuseumStore((s) => s.leverPulls);
+  const handledPulls = useRef(0);
+  useEffect(() => {
+    if (leverPulls === handledPulls.current || !passage) return;
+    handledPulls.current = leverPulls;
+    audioEngine.rumble();
+    const route = nextPassageRoute(passage.hallways, hallways, rooms);
+    if (!route) return;
+    useMuseumStore.getState().movePassage(route, passageRebase(passage, route, hallways, room.id));
+  }, [leverPulls, passage, hallways, rooms, room.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,13 +128,14 @@ export default function App() {
           room={room}
           rooms={rooms}
           hallways={hallways}
+          passage={passage}
           topLevel={topLevel}
           floorTitles={floorTitles}
         />
         <ActiveControls />
       </Canvas>
       <Hud room={room} rooms={rooms} hallways={hallways} floorTitle={floorTitle} />
-      <Overlays room={room} hallways={hallways} houseMusic={museum.houseMusic} />
+      <Overlays room={room} hallways={hallways} houseMusic={museum.houseMusic} passage={passage} />
       <Transition />
     </div>
   );

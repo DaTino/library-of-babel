@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { Hallway, MusicTrack, Room } from "../model/types";
+import type { Hallway, MusicTrack, Passage, Room } from "../model/types";
 import { useMuseumStore } from "../state/store";
 import { ArtViewer } from "./overlays/ArtViewer";
 import { Reader } from "./overlays/Reader";
@@ -10,10 +10,12 @@ export function Overlays({
   room,
   hallways,
   houseMusic,
+  passage,
 }: {
   room: Room;
   hallways: Map<string, Hallway>;
   houseMusic?: MusicTrack[];
+  passage?: Passage;
 }) {
   const overlay = useMuseumStore((s) => s.overlay);
   const activeArtwork = useMuseumStore((s) => s.activeArtwork);
@@ -42,6 +44,7 @@ export function Overlays({
           room={room}
           hallways={hallways}
           houseMusic={houseMusic}
+          passage={passage}
           onClose={closeOverlay}
         />
       )}

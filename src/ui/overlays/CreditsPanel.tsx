@@ -1,4 +1,4 @@
-import type { Hallway, MusicTrack, Room } from "../../model/types";
+import type { Hallway, MusicTrack, Passage, Room } from "../../model/types";
 import { collectRoomAssets, roomHallways } from "../../model/assets";
 import { licenseText } from "../../scene/labelContent";
 
@@ -9,16 +9,22 @@ export function CreditsPanel({
   room,
   hallways,
   houseMusic,
+  passage,
   onClose,
 }: {
   room: Room;
   hallways: Map<string, Hallway>;
   houseMusic?: MusicTrack[];
+  passage?: Passage;
   onClose: () => void;
 }) {
-  const assets = collectRoomAssets(room, roomHallways(room, hallways));
+  const nearby = roomHallways(room, hallways);
+  const assets = collectRoomAssets(room, nearby);
   const roomMusic = room.theme.music ?? [];
   const house = houseMusic ?? [];
+  // Behind a STAFF ONLY door in one of this room's hallways (§2.8)?
+  const below =
+    passage && nearby.some((h) => passage.hallways.includes(h.id)) ? passage.exhibits : [];
 
   return (
     <div className="overlay overlay--credits">
@@ -52,6 +58,28 @@ export function CreditsPanel({
               <span className="credits__license">{licenseText(a.source)}</span>
             </li>
           ))}
+          {below.length > 0 && <li className="credits__group">Behind the service door</li>}
+          {below.map((a) => (
+            <li key={`below:${a.id}`} className="credits__item">
+              <span className="credits__kind">object</span>
+              <span className="credits__title">
+                {a.title}
+                {a.creator ? ` — ${a.creator}` : ""}
+              </span>
+              <a
+                className="credits__provider"
+                href={a.source.providerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {a.source.provider}
+              </a>
+              <span className="credits__license">{licenseText(a.source)}</span>
+            </li>
+          ))}
+          {roomMusic.length > 0 && below.length > 0 && (
+            <li className="credits__group">Music in this room</li>
+          )}
           {roomMusic.map((t) => (
             <MusicItem key={`music:${t.id}`} track={t} />
           ))}

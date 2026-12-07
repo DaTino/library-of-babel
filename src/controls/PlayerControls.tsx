@@ -58,7 +58,8 @@ export function PlayerControls() {
       camera.position.x = nx * k;
       camera.position.z = nz * k;
     }
-    camera.position.y = EYE_HEIGHT;
+    // Follow the floor: level everywhere except the service passage's stairs (§2.8).
+    camera.position.y = EYE_HEIGHT + (area?.floorY?.(camera.position.x, camera.position.z) ?? 0);
   });
 
   return <PointerLockControls makeDefault />;

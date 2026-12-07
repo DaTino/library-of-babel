@@ -5,6 +5,7 @@ import type { Room } from "../model/types";
 import { useMuseumStore } from "../state/store";
 import { entryTransform } from "../navigation/entry";
 import { doorFrame, swapPose } from "../geometry/hallway";
+import { passageRebasePose, passageSwapPose } from "../geometry/passage";
 import { climbState } from "../navigation/climbState";
 
 const UP = new Vector3(0, 1, 0);
@@ -33,6 +34,23 @@ export function CameraRig({ room }: { room: Room }) {
 
     if (arrival.kind === "hallway") {
       const p = swapPose(
+        doorFrame(arrival.fromWall),
+        doorFrame(arrival.toWall),
+        camera.position.x,
+        camera.position.z,
+      );
+      camera.position.x = p.x;
+      camera.position.z = p.z;
+      camera.quaternion.premultiply(new Quaternion().setFromAxisAngle(UP, p.dYaw));
+      return;
+    }
+
+    if (arrival.kind === "passage") {
+      // Crossed the middle of the boiler room (§2.8): the same spot, seen from
+      // the passage's other end — on another floor. Height is symmetric too.
+      // Or the lever moved this end's door: the same spot, now under another
+      // hallway's room.
+      const p = (arrival.flip ? passageSwapPose : passageRebasePose)(
         doorFrame(arrival.fromWall),
         doorFrame(arrival.toWall),
         camera.position.x,

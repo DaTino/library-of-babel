@@ -2,10 +2,10 @@ import type { ContentProvider } from "../model/deriveMuseum";
 import type { Artwork, BookRef, CultureId } from "../model/types";
 import { FLOORS } from "../config/layout";
 import { ATRIUM_THEME, CULTURE_THEMES } from "../data/themes";
-import { LOREM_BOOKS, placeholderArtwork } from "../data/placeholder";
+import { LOREM_BOOKS, PLACEHOLDER_OCCULT, placeholderArtwork } from "../data/placeholder";
 import { CASES_PER_HALLWAY, PLATES_PER_HALLWAY, arrangeExhibits } from "../data/exhibits";
 import { sample } from "./seededRandom";
-import type { CachedManifest } from "./types";
+import type { CachedManifest, CollectionManifest, OriginalsManifest } from "./types";
 
 // Reshuffle the Library each visit (§5/§8.5): a per-load salt mixed into seeds.
 const SESSION_SALT = Math.random().toString(36).slice(2);
@@ -13,29 +13,68 @@ const ART_PER_ROOM = 7; // 3 paintings + 3 shelf artifacts + 1 centerpiece
 const BOOKS_PER_SHELF = 10;
 const FEATURED_FRACTION = 0.3; // top 30% by download count = the "legible/canonical" tier (§8.5)
 const FEATURED_PER_SHELF = 3; // give every shelf a few recognizable titles, not all obscure
+/** Which of a room's three bookcases holds its own literature (§8.9). */
+export const ORIGINALS_SHELF = 1;
+
+/** The optional caches layered on the main one: the hand-picked collection
+ *  (§8.8) and each culture's literature in the original (§8.9). */
+export interface ProviderExtras {
+  collection?: CollectionManifest | null;
+  originals?: OriginalsManifest | null;
+}
 
 /**
- * Content provider backed by the Phase 4 cache (§8). Art is picked per room from
- * the culture's pool (§9, seeded). Books are dealt from the single global pool
- * (§8.5) so each text appears on exactly one shelf — no repeats within or across
- * rooms (Phase 6). Falls back to placeholder art for a sparse/empty culture.
+ * Content provider backed by the build-time caches (§8). Each room's walls get
+ * paintings and its cases artifacts from the hand-picked collection (§8.8), a
+ * few drawn per visit; anything missing falls back to the culture's random pool
+ * (§9) and then to placeholders. One bookcase per room holds the culture's own
+ * literature in the original (§8.9); the rest are dealt from the single global
+ * pool (§8.5) so each text appears on exactly one shelf — no repeats anywhere.
  */
-export function createCachedProvider(manifest: CachedManifest): ContentProvider {
+export function createCachedProvider(
+  manifest: CachedManifest,
+  extras: ProviderExtras = {},
+): ContentProvider {
   const pool = manifest.books.length > 0 ? manifest.books : LOREM_BOOKS;
+  const originals = extras.originals?.cultures ?? {};
+  const collection = extras.collection;
+  // Every shelf is dealt from the global pool (no repeats anywhere); a room's
+  // own-literature shelf then lays its works over the start of that deal, so a
+  // thin corpus is topped up with Babel books rather than left half empty.
   const shelfBooks = dealShelves(pool);
 
   return {
     themeFor: (culture) => CULTURE_THEMES[culture],
     atriumTheme: () => ATRIUM_THEME,
     contentFor: (floor, culture) => {
-      const art = pickArt(manifest.artByCulture[culture] ?? [], culture, floor.id);
-      const artWalls = [0, 1, 2].map((k) => ({
-        painting: art[k],
-        shelfItem: art[3 + k],
-        shelf: shelfBooks.get(`${floor.id}:${culture}:${k}`) ?? [],
-      }));
-      return { artWalls, centerpiece: art[ART_PER_ROOM - 1] };
+      const seed = `${floor.id}:${culture}`;
+      const fallback = pickArt(manifest.artByCulture?.[culture] ?? [], culture, floor.id);
+      const paintings = draw(collection?.paintings?.[culture], `${seed}:paintings`, 3);
+      const artifacts = draw(collection?.artifacts?.[culture], `${seed}:artifacts`, 4);
+      const own = originals[culture] ?? [];
+      const artWalls = [0, 1, 2].map((k) => {
+        const dealt = shelfBooks.get(`${floor.id}:${culture}:${k}`) ?? [];
+        if (k !== ORIGINALS_SHELF || own.length === 0) {
+          return {
+            painting: paintings[k] ?? fallback[k],
+            shelfItem: artifacts[k] ?? fallback[3 + k],
+            shelf: dealt,
+          };
+        }
+        const mine = sample(
+          own,
+          `${seed}:own:${SESSION_SALT}`,
+          Math.min(BOOKS_PER_SHELF, own.length),
+        );
+        return {
+          painting: paintings[k] ?? fallback[k],
+          shelfItem: artifacts[k] ?? fallback[3 + k],
+          shelf: [...mine, ...dealt.slice(0, BOOKS_PER_SHELF - mine.length)],
+        };
+      });
+      return { artWalls, centerpiece: artifacts[3] ?? fallback[ART_PER_ROOM - 1] };
     },
+    passageExhibits: () => (collection?.occult?.length ? collection.occult : PLACEHOLDER_OCCULT),
     // Each hallway hangs its own category (no repeats across the tower); which
     // plates/specimens from that category's pool appear varies per visit (§9.1).
     exhibitsFor: (_floor, hallwayId, category) => {
@@ -54,6 +93,11 @@ export function createCachedProvider(manifest: CachedManifest): ContentProvider 
       );
     },
   };
+}
+
+/** Per-visit draw of up to n distinct items from a curated pool (§8.8). */
+function draw<T>(items: T[] | undefined, seed: string, n: number): T[] {
+  return items?.length ? sample(items, `${seed}:${SESSION_SALT}`, Math.min(n, items.length)) : [];
 }
 
 /** Every shelf id across the whole tower, in a stable floor→culture→wall order. */

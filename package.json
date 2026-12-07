@@ -14,7 +14,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "fetch:content": "tsx scripts/fetch-content.ts",
-    "fetch:music": "tsx scripts/fetch-music.ts"
+    "fetch:music": "tsx scripts/fetch-music.ts",
+    "fetch:collection": "tsx scripts/fetch-collection.ts",
+    "fetch:originals": "tsx scripts/fetch-originals.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

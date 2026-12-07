@@ -17,14 +17,20 @@
  * The soundtrack (§6.6, §8.7) — openly licensed recordings from Commons — is
  * fetched last (see fetch-music.ts), into music.json + music/.
  *
- * Output (git-ignored): public/content/{manifest.json, music.json, images/, texts/,
- * exhibits/, music/}
+ * Then the hand-picked collection of paintings and artifacts (§8.8,
+ * fetch-collection.ts) and each culture's literature in the original (§8.9,
+ * fetch-originals.ts).
+ *
+ * Output (git-ignored): public/content/{manifest.json, music.json, collection.json,
+ * originals.json, images/, texts/, exhibits/, music/, collection/, originals/}
  *
  * Partial refreshes (merge into the existing manifest, nothing else touched):
  *   ART_ONLY=rome,edo_japan npm run fetch:content
  *   EXHIBITS_ONLY=1 npm run fetch:content            (all 36 categories)
  *   EXHIBITS_ONLY=coleoptera,odonata npm run fetch:content
  *   npm run fetch:music                               (just the soundtrack)
+ *   npm run fetch:collection                          (just the paintings + artifacts)
+ *   npm run fetch:originals                           (just the original-language shelves)
  */
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -45,6 +51,8 @@ import {
 } from "./fetch-utils";
 import { fetchExhibitPool } from "./fetch-exhibits";
 import { fetchMusic } from "./fetch-music";
+import { fetchCollection } from "./fetch-collection";
+import { fetchOriginals } from "./fetch-originals";
 
 // Local secrets (e.g. SMITHSONIAN_API_KEY) live in a git-ignored .env.local.
 for (const file of [".env.local", ".env"]) {
@@ -64,7 +72,8 @@ const MET = "https://collectionapi.metmuseum.org/public/collection/v1";
 const GUTENDEX = "https://gutendex.com";
 
 const ART_PER_CULTURE = 12; // deep candidate pool → real per-visit variety (7 of N shown, §9)
-const MAX_ART_ATTEMPTS = 60;
+// Department listings are sampled and filtered on-theme, so allow more lookups.
+const MAX_ART_ATTEMPTS = 160;
 const BOOK_TARGET = 540; // 54 shelves × 10 (3 floors), dealt out uniquely at runtime
 
 // Manual override hook (§9): Met object IDs to exclude (bad pick / off-theme / low-res).
@@ -90,42 +99,111 @@ type CultureId =
   | "polynesia"
   | "american_19c";
 
-// Met department (optional) + search terms per culture (§9). Quality is gated on
-// isPublicDomain + a usable image, so off-theme hits are dropped. Thin cultures
-// (no reliable single department) search the whole collection.
-const CULTURE_QUERIES: Record<CultureId, { departmentId?: number; queries: string[] }> = {
-  egypt: { departmentId: 10, queries: ["Egyptian"] },
-  mesoamerica: { departmentId: 5, queries: ["Maya", "Aztec", "Olmec"] },
-  greece: { departmentId: 13, queries: ["Greek"] },
-  china: { departmentId: 6, queries: ["China"] },
-  renaissance_italy: { departmentId: 11, queries: ["Italian"] },
-  tudor_england: { departmentId: 11, queries: ["Tudor", "Elizabethan", "British portrait"] },
-  mesopotamia: { departmentId: 3, queries: ["Sumerian", "Assyrian", "Babylonian", "Achaemenid"] },
-  pacific_northwest: { queries: ["Tlingit", "Haida", "Kwakiutl", "Northwest Coast"] },
-  rome: { departmentId: 13, queries: ["Roman"] },
-  mali_songhai: { queries: ["Mali", "Djenné", "Dogon", "Bamana"] },
-  napoleonic_france: { departmentId: 11, queries: ["Napoleon", "Empire", "Jacques-Louis David"] },
-  edo_japan: { departmentId: 6, queries: ["Edo", "ukiyo-e", "Japan"] },
+// Met department + an on-theme test per culture (§9). The Met retired its search
+// endpoint (it answers 410 Gone, late 2026), so the fetcher lists a department's
+// object ids and samples them, keeping objects whose culture/period/nationality
+// (and date, where given) match. Quality is still gated on isPublicDomain + a
+// usable image. Cultures without a usable department rely on Commons below. The
+// hand-picked collection (§8.8, fetch-collection.ts) is the primary source; this
+// random pool is the fallback.
+interface MetObject {
+  title?: string;
+  culture?: string;
+  period?: string;
+  dynasty?: string;
+  objectName?: string;
+  classification?: string;
+  artistDisplayName?: string;
+  artistNationality?: string;
+  country?: string;
+  region?: string;
+  objectBeginDate?: number;
+  objectEndDate?: number;
+}
+const metText = (o: MetObject) =>
+  [
+    o.title,
+    o.culture,
+    o.period,
+    o.dynasty,
+    o.objectName,
+    o.classification,
+    o.artistDisplayName,
+    o.artistNationality,
+    o.country,
+    o.region,
+  ]
+    .filter(Boolean)
+    .join(" ");
+const metMatches = (re: RegExp) => (o: MetObject) => re.test(metText(o));
+const metDated = (from: number, to: number, re?: RegExp) => (o: MetObject) =>
+  (o.objectBeginDate ?? 0) >= from &&
+  (o.objectEndDate ?? 9999) <= to &&
+  (!re || re.test(metText(o)));
+
+const CULTURE_QUERIES: Record<
+  CultureId,
+  { departmentId?: number; match?: (o: MetObject) => boolean }
+> = {
+  egypt: { departmentId: 10 },
+  mesoamerica: {
+    departmentId: 5,
+    match: metMatches(
+      /maya|aztec|olmec|mexica|teotihuacan|mexico|guatemala|veracruz|zapotec|mixtec/i,
+    ),
+  },
+  greece: {
+    departmentId: 13,
+    match: metMatches(/greek|attic|hellenistic|archaic|classical|cypriot|corinthian|laconian/i),
+  },
+  china: {
+    departmentId: 6,
+    match: metMatches(
+      /chin(a|ese)|qing|ming dynasty|song dynasty|tang dynasty|han dynasty|yuan|shang|zhou/i,
+    ),
+  },
+  renaissance_italy: {
+    departmentId: 11,
+    match: metDated(
+      1400,
+      1610,
+      /ital|florent|venetian|sienese|roman|milanese|lombard|umbrian|ferrarese/i,
+    ),
+  },
+  tudor_england: { departmentId: 11, match: metDated(1485, 1625, /british|english/i) },
+  mesopotamia: {
+    departmentId: 3,
+    match: metMatches(/sumerian|assyrian|babylonian|akkadian|achaemenid|mesopotamia|elamite/i),
+  },
+  pacific_northwest: {},
+  rome: { departmentId: 13, match: metMatches(/roman|imperial|republican/i) },
+  mali_songhai: {},
+  napoleonic_france: { departmentId: 11, match: metDated(1790, 1830, /french|france/i) },
+  edo_japan: { departmentId: 6, match: metMatches(/edo period|japan/i) },
   // The Lantern Gallery (top floor)
-  // Tribe names (not "Plains"/"Dakota") keep dept-5 from returning Andean objects.
-  plains_lakota: { departmentId: 5, queries: ["Lakota", "Sioux", "Cheyenne", "Arapaho"] },
-  ancient_india: { departmentId: 6, queries: ["Gandhara", "Maurya", "Mathura", "Indus"] },
-  // Medieval dept (17) keeps the Met on-theme; whole-collection "Viking" pulls books/prints.
-  viking_norse: { departmentId: 17, queries: ["Viking", "Norse", "Scandinavia"] },
+  plains_lakota: {
+    departmentId: 5,
+    match: metMatches(/lakota|sioux|cheyenne|arapaho|crow|blackfoot|plains/i),
+  },
+  ancient_india: {
+    departmentId: 6,
+    match: metMatches(/india|gandhara|kushan|maurya|gupta|mathura|indus|pakistan/i),
+  },
+  viking_norse: {
+    departmentId: 17,
+    match: metMatches(/viking|norse|scandinavia|norw|swed|danish|denmark|iceland/i),
+  },
   islamic_golden_age: {
     departmentId: 14,
-    queries: ["Abbasid", "Umayyad", "early Islamic", "Samanid"],
+    match: metMatches(/abbasid|umayyad|samanid|seljuq|fatimid|buyid|ghaznavid|tulunid|nishapur/i),
   },
-  polynesia: { departmentId: 5, queries: ["Polynesia", "Hawaii", "Maori", "Marquesas"] },
-  american_19c: {
-    departmentId: 1,
-    queries: [
-      "Hudson River School",
-      "American landscape",
-      "American Impressionism",
-      "American genre",
-    ],
+  polynesia: {
+    departmentId: 5,
+    match: metMatches(
+      /polynesia|hawai|maori|marquesas|tahiti|samoa|tonga|cook islands|austral|rapa nui|new zealand/i,
+    ),
   },
+  american_19c: { departmentId: 1, match: metDated(1800, 1905) },
 };
 
 const CULTURES = Object.keys(CULTURE_QUERIES) as CultureId[];
@@ -253,18 +331,25 @@ async function fetchCommonsArt(culture: CultureId, need: number): Promise<unknow
   return out;
 }
 
-async function fetchArt(culture: CultureId) {
-  const cfg = CULTURE_QUERIES[culture];
-  const dept = cfg.departmentId !== undefined ? `departmentId=${cfg.departmentId}&` : "";
-  const ids: number[] = [];
-  for (const q of cfg.queries) {
+const departmentIds = new Map<number, number[]>();
+
+/** Every object id in a Met department (cached per run — several cultures share one). */
+async function metDepartment(id: number): Promise<number[]> {
+  if (!departmentIds.has(id)) {
     try {
-      const data = await getJSON(`${MET}/search?${dept}hasImages=true&q=${encodeURIComponent(q)}`);
-      if (Array.isArray(data.objectIDs)) ids.push(...data.objectIDs.slice(0, 200));
+      const data = await getJSON(`${MET}/objects?departmentIds=${id}`);
+      departmentIds.set(id, Array.isArray(data.objectIDs) ? data.objectIDs : []);
     } catch (e) {
-      console.warn(`  search failed ${culture}/${q}: ${(e as Error).message}`);
+      console.warn(`  Met department ${id} listing failed: ${(e as Error).message}`);
+      departmentIds.set(id, []);
     }
   }
+  return departmentIds.get(id)!;
+}
+
+async function fetchArt(culture: CultureId) {
+  const cfg = CULTURE_QUERIES[culture];
+  const ids = cfg.departmentId !== undefined ? await metDepartment(cfg.departmentId) : [];
 
   // Cap the Met share (and blend in curated Commons below) when its pool is either
   // noisy — cultures without a clean department search the whole collection — or
@@ -286,6 +371,7 @@ async function fetchArt(culture: CultureId) {
       const o = await getJSON(`${MET}/objects/${id}`);
       await sleep(55);
       if (!o.isPublicDomain || !o.primaryImageSmall) continue;
+      if (cfg.match && !cfg.match(o)) continue;
       const file = `met-${id}.jpg`;
       await download(o.primaryImageSmall, join(IMG_DIR, file));
       out.push({
@@ -499,11 +585,17 @@ async function main() {
   console.log("Fetching the soundtrack (§8.7)…");
   const tracks = await fetchMusic();
 
+  console.log("Fetching the hand-picked collection (§8.8)…");
+  const pictures = await fetchCollection();
+
+  console.log("Fetching the original-language shelves (§8.9)…");
+  const originals = await fetchOriginals();
+
   const artCount = Object.values(artByCulture).reduce((n, a) => n + a.length, 0);
   console.log(
     `\nDone — ${artCount} artworks, ${books.length} books, ` +
       `${Object.keys(manifest.exhibitsByCategory).length} exhibit categories, ` +
-      `${tracks} music tracks → ${OUT}`,
+      `${tracks} music tracks, ${pictures} collection images, ${originals} original-language works → ${OUT}`,
   );
 }
 

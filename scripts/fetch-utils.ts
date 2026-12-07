@@ -76,10 +76,15 @@ export function commonsThumb(
   // step down to the largest standard width the file actually has.
   if (originalWidth < px) px = [1280, 960, 500, 330, 250].find((w) => w <= originalWidth) ?? 0;
   if (!px) return original;
-  if (thumb && /\/\d+px-/.test(thumb)) return thumb.replace(/\/\d+px-/, `/${px}px-`);
+  // Multi-page files (TIFF, PDF) carry a page prefix: …/lossy-page1-1280px-Name.tif.jpg
+  const sized = /\/((?:lossy-)?page\d+-)?\d+px-/;
+  if (thumb && sized.test(thumb)) return thumb.replace(sized, `/$1${px}px-`);
   // Build the thumb path from the original: …/commons/a/ab/Name → …/commons/thumb/a/ab/Name/NNNpx-Name
   const m = original.match(/^(.*\/commons\/)([0-9a-f]\/[0-9a-f]{2}\/)([^/]+)$/);
-  return m ? `${m[1]}thumb/${m[2]}${m[3]}/${px}px-${m[3]}` : original;
+  if (!m) return original;
+  return /\.tiff?$/i.test(m[3])
+    ? `${m[1]}thumb/${m[2]}${m[3]}/lossy-page1-${px}px-${m[3]}.jpg`
+    : `${m[1]}thumb/${m[2]}${m[3]}/${px}px-${m[3]}`;
 }
 
 /** Download a Commons file, spaced from the previous one, backing off on 429. */

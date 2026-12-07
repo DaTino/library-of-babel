@@ -98,7 +98,17 @@ export interface BookRef {
   id: string;
   title: string;
   author?: string;
+  /** BCP-47 language tag: "en", "grc", "lzh", "ja", "ar", "sa"… (§8.9). */
   language: string;
+  /** Right-to-left scripts (Arabic, Persian, Syriac) — set by the fetcher. */
+  direction?: "rtl";
+  /** Typeset top-to-bottom in the reader (classical Chinese, Japanese). */
+  vertical?: boolean;
+  /** Keep the text's single line breaks (verse: Homer, the Eddas, Hafez…). */
+  lineBreaks?: boolean;
+  /** A short English gloss for an original-language work ("the Iliad · Ancient
+   *  Greek") — shown in hover labels and the reader header, never in the text. */
+  gloss?: string;
   readUrl?: string; // direct full-text URL (txt/html/epub)
   externalUrl?: string; // canonical page at source
   popularity?: number; // source popularity (Gutenberg download count) — weights the "featured/legible" tier (§8.5)
@@ -199,8 +209,20 @@ export interface Floor {
   hallways: Hallway[]; // one per doorway edge (12 per floor), DERIVED (§2.7)
 }
 
+/** The service passage (§2.8): a door in each of two hallways on different
+ *  floors, joined by stairs, corridors and a boiler room. Side 0 hangs off
+ *  hallways[0], side 1 off hallways[1]; each door is on the leg nearest that
+ *  hallway's ends[0] room. */
+export interface Passage {
+  id: string;
+  hallways: [string, string];
+  /** The boiler room's occult objects; ids "col-occult-<n>-…" pick their slot. */
+  exhibits: Artwork[];
+}
+
 export interface Museum {
   floors: Floor[]; // the tower (§2.6)
+  passage?: Passage;
   /** "House" music for the hallways, the atria and the stair (§6.6), and for any
    *  room without its own. Absent → generated beds. */
   houseMusic?: MusicTrack[];

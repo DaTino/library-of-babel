@@ -27,6 +27,8 @@ export interface MixEntry {
   weight: number;
   profile?: AudioProfile;
   playlist?: MusicTrack[];
+  /** The boiler room's generated machine noise (§2.8). */
+  boiler?: boolean;
 }
 
 /** What's audible now, for the HUD's "now playing" line. */
@@ -42,6 +44,8 @@ const CHORD_DUR = 12; // seconds each chord in the progression is held
 const CHORD_GLIDE = 3.5; // seconds to glide between chords (portamento, stays ambient)
 /** Paused playlists kept around (so returning to a room resumes its music). */
 const MAX_IDLE_PLAYLISTS = 6;
+/** The boiler room's machine noise (§2.8). */
+const BOILER_LEVEL = 0.55;
 
 /**
  * Ambient audio (§6.6). The engine plays a weighted *mix* of voices: normally
@@ -93,6 +97,67 @@ class AudioEngine {
     this.started = true;
   }
 
+  /**
+   * The lever by the boiler (§2.8): an iron clank, then a long, deep groan
+   * through the floor as something moves. Generated, one-shot.
+   */
+  rumble(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    const t = ctx.currentTime;
+    const burst = (seconds: number, brown: boolean) => {
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+      const d = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) {
+        const white = Math.random() * 2 - 1;
+        last = brown ? (last + 0.02 * white) / 1.02 : white;
+        d[i] = brown ? last * 3.5 : white;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      return src;
+    };
+    const play = (src: AudioBufferSourceNode, chain: AudioNode[], gain: GainNode, at: number) => {
+      let node: AudioNode = src;
+      for (const n of chain) {
+        node.connect(n);
+        node = n;
+      }
+      node.connect(gain);
+      gain.connect(this.bus!);
+      src.start(at);
+      src.onended = () => {
+        src.disconnect();
+        chain.forEach((n) => n.disconnect());
+        window.setTimeout(() => gain.disconnect(), 500);
+      };
+    };
+
+    // the clank: a struck, ringing piece of iron
+    const ring = ctx.createBiquadFilter();
+    ring.type = "bandpass";
+    ring.frequency.value = 260;
+    ring.Q.value = 9;
+    const clank = ctx.createGain();
+    clank.gain.setValueAtTime(0, t);
+    clank.gain.linearRampToValueAtTime(1.4, t + 0.005);
+    clank.gain.setTargetAtTime(0, t + 0.02, 0.18);
+    play(burst(0.12, false), [ring], clank, t);
+
+    // the groan: low brown noise swelling and dying away, with a slow wobble
+    const low = ctx.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.setValueAtTime(70, t);
+    low.frequency.linearRampToValueAtTime(140, t + 0.6);
+    low.frequency.linearRampToValueAtTime(55, t + 2.6);
+    const groan = ctx.createGain();
+    groan.gain.setValueAtTime(0, t + 0.08);
+    groan.gain.linearRampToValueAtTime(1.6, t + 0.35);
+    groan.gain.setTargetAtTime(0, t + 0.9, 0.6);
+    play(burst(3.2, true), [low], groan, t + 0.08);
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (!this.ctx || !this.master) return;
@@ -132,6 +197,7 @@ class AudioEngine {
       let v = this.voices.get(key);
       if (!v) {
         if (e.playlist?.length) v = this.buildPlaylist(e.playlist);
+        else if (e.boiler) v = this.buildBoiler();
         else if (e.profile) v = this.buildBed(e.profile);
         else continue;
         this.voices.set(key, v);
@@ -143,7 +209,11 @@ class AudioEngine {
       v.idle = false;
       v.lastUsed = now;
       if (!this.muted) v.music?.resume();
-      const level = e.playlist?.length ? TRACK_LEVEL : (e.profile?.gain ?? 0) * BED_LEVEL;
+      const level = e.playlist?.length
+        ? TRACK_LEVEL
+        : e.boiler
+          ? BOILER_LEVEL
+          : (e.profile?.gain ?? 0) * BED_LEVEL;
       this.fadeTo(v, level * e.weight, t, smoothing);
     }
 
@@ -269,6 +339,134 @@ class AudioEngine {
           if (audio.paused && failures < tracks.length) play();
         },
         current: () => tracks[index],
+      },
+    };
+  }
+
+  /**
+   * The boiler room (§2.8): a deep rumble that swells and settles, mains hum,
+   * now and then a hiss of steam, and pipes knocking somewhere in the walls —
+   * all generated, nothing to source or license. Torn down when faded out.
+   */
+  private buildBoiler(): Voice {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(this.bus!);
+
+    const noise = (seconds: number, brown: boolean) => {
+      const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+      const d = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) {
+        const white = Math.random() * 2 - 1;
+        last = brown ? (last + 0.02 * white) / 1.02 : white;
+        d[i] = brown ? last * 3.5 : white;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      return src;
+    };
+
+    // rumble, breathing slowly
+    const rumble = noise(4, true);
+    const rumbleLp = ctx.createBiquadFilter();
+    rumbleLp.type = "lowpass";
+    rumbleLp.frequency.value = 150;
+    const rumbleGain = ctx.createGain();
+    rumbleGain.gain.value = 0.9;
+    const breath = ctx.createOscillator();
+    breath.frequency.value = 0.07;
+    const breathDepth = ctx.createGain();
+    breathDepth.gain.value = 0.3;
+    breath.connect(breathDepth);
+    breathDepth.connect(rumbleGain.gain);
+    rumble.connect(rumbleLp);
+    rumbleLp.connect(rumbleGain);
+    rumbleGain.connect(out);
+
+    // mains hum
+    const hum = [50, 100, 150].map((f, i) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      o.type = i === 2 ? "square" : "sine";
+      const g = ctx.createGain();
+      g.gain.value = [0.09, 0.05, 0.008][i];
+      o.connect(g);
+      g.connect(out);
+      return o;
+    });
+
+    // steam: filtered hiss, opened in bursts
+    const steam = noise(2, false);
+    const steamBp = ctx.createBiquadFilter();
+    steamBp.type = "bandpass";
+    steamBp.frequency.value = 3600;
+    steamBp.Q.value = 0.6;
+    const steamGain = ctx.createGain();
+    steamGain.gain.value = 0;
+    steam.connect(steamBp);
+    steamBp.connect(steamGain);
+    steamGain.connect(out);
+
+    const sources = [rumble, breath, ...hum, steam];
+    sources.forEach((s) => s.start());
+
+    const timers: number[] = [];
+    const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
+    const hiss = () => {
+      const t = ctx.currentTime;
+      steamGain.gain.cancelScheduledValues(t);
+      steamGain.gain.setTargetAtTime(0.06 + Math.random() * 0.08, t, 0.15);
+      steamGain.gain.setTargetAtTime(0, t + 0.8 + Math.random() * 1.8, 0.6);
+      later(hiss, 7000 + Math.random() * 14000);
+    };
+    // a knock in the pipes: a noise tick ringing through a resonant filter
+    const knock = () => {
+      const t = ctx.currentTime;
+      const n = Math.random() < 0.3 ? 3 : 1;
+      for (let k = 0; k < n; k++) {
+        const src = noise(0.06, false);
+        src.loop = false;
+        const ring = ctx.createBiquadFilter();
+        ring.type = "bandpass";
+        ring.frequency.value = 380 + Math.random() * 900;
+        ring.Q.value = 14;
+        const g = ctx.createGain();
+        const at = t + k * (0.16 + Math.random() * 0.1);
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.5 + Math.random() * 0.5, at + 0.004);
+        g.gain.setTargetAtTime(0, at + 0.01, 0.12);
+        src.connect(ring);
+        ring.connect(g);
+        g.connect(out);
+        src.start(at);
+        src.onended = () => {
+          src.disconnect();
+          ring.disconnect();
+          later(() => g.disconnect(), 1500);
+        };
+      }
+      later(knock, 2500 + Math.random() * 8000);
+    };
+    later(hiss, 4000);
+    later(knock, 1500);
+
+    return {
+      gain: out,
+      target: 0,
+      idleTimer: null,
+      idle: false,
+      lastUsed: performance.now(),
+      stop: () => {
+        timers.forEach((id) => window.clearTimeout(id));
+        try {
+          sources.forEach((s) => s.stop());
+        } catch {
+          /* already stopped */
+        }
+        out.disconnect();
       },
     };
   }

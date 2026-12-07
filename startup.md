@@ -61,13 +61,19 @@ Without a key everything still works; the cases just show Wikimedia Commons phot
 npm run fetch:content
 ```
 
-This caches art for 18 cultures, 540 texts, the exhibits for all 36 hallways, and 65 music
-tracks (~250 MB) under `public/content/` (git-ignored). Wikimedia throttles downloads, so the whole
-run takes a while (~30 min); reload the page when it finishes. Partial refreshes, which merge into
-what's there:
+This caches art for 18 cultures, 540 texts, the exhibits for all 36 hallways, 65 music tracks
+(~250 MB), the hand-picked collection of 260 paintings and artifacts (~195 MB) and each room's
+original-language bookcase under `public/content/` (git-ignored). Wikimedia throttles downloads,
+so the whole run takes a while (~45 min); reload the page when it finishes. Partial refreshes,
+which merge into what's there:
 
 - `npm run fetch:music` — just the soundtrack (a few minutes; re-running only fetches what's
   missing). The picks are in `src/data/soundtrack.ts` — edit a playlist there and re-run.
+- `npm run fetch:collection` — just the hand-picked paintings and artifacts (~10 min,
+  ~195 MB). The list is in `src/data/collection.ts`.
+- `npm run fetch:originals` — just each room's original-language bookcase (the list is in
+  `src/data/originals.ts`). Wikipedia's servers throttle bursts, so a run can pause for a minute
+  when told to; re-running fetches only what's missing.
 - `ART_ONLY=rome,edo_japan npm run fetch:content` — re-fetch art for some cultures
 - `EXHIBITS_ONLY=1 npm run fetch:content` — re-fetch all hallway exhibits (e.g. after adding
   the Smithsonian key)
@@ -114,16 +120,18 @@ on the dev server; it isn't part of the production build.
 
 ## All commands
 
-| command                 | what it does                                   |
-| ----------------------- | ---------------------------------------------- |
-| `npm run dev`           | start the dev server (hot reload)              |
-| `npm run build`         | type-check + production build → `dist/`        |
-| `npm run preview`       | serve the production build at `localhost:4173` |
-| `npm test`              | run the unit tests (Vitest)                    |
-| `npm run fetch:content` | download art, texts, exhibits + music          |
-| `npm run fetch:music`   | download just the soundtrack                   |
-| `npm run lint`          | run ESLint                                     |
-| `npm run format`        | format the code with Prettier                  |
+| command                    | what it does                                   |
+| -------------------------- | ---------------------------------------------- |
+| `npm run dev`              | start the dev server (hot reload)              |
+| `npm run build`            | type-check + production build → `dist/`        |
+| `npm run preview`          | serve the production build at `localhost:4173` |
+| `npm test`                 | run the unit tests (Vitest)                    |
+| `npm run fetch:content`    | download art, texts, exhibits, music + more    |
+| `npm run fetch:music`      | download just the soundtrack                   |
+| `npm run fetch:collection` | download just the paintings + artifacts        |
+| `npm run fetch:originals`  | download just the original-language books      |
+| `npm run lint`             | run ESLint                                     |
+| `npm run format`           | format the code with Prettier                  |
 
 ## Production build
 

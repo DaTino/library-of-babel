@@ -5,8 +5,18 @@ import {
   CASE_RADIUS,
   doorFrame,
   hallWalkSegments,
+  toLocal,
   toWorld,
+  type Frame,
 } from "../geometry/hallway";
+import {
+  PASSAGE_BLOCKS,
+  flipPassage,
+  floorYAt,
+  inPassage,
+  passageFrame,
+  passageWalkShapes,
+} from "../geometry/passage";
 import { TOWER_DOOR_HALF_ANGLE, TOWER_RADIUS, doorAngle } from "../geometry/stairs";
 
 /**
@@ -18,7 +28,9 @@ import { TOWER_DOOR_HALF_ANGLE, TOWER_RADIUS, doorAngle } from "../geometry/stai
 export type Shape =
   | { kind: "disk"; x: number; z: number; r: number }
   | { kind: "ring"; x: number; z: number; rIn: number; rOut: number }
-  | { kind: "capsule"; ax: number; az: number; bx: number; bz: number; r: number };
+  | { kind: "capsule"; ax: number; az: number; bx: number; bz: number; r: number }
+  /** An axis-aligned box in a rotated local frame (the boiler room, §2.8). */
+  | { kind: "box"; frame: Frame; x0: number; x1: number; z0: number; z1: number };
 
 export interface Circle {
   x: number;
@@ -29,6 +41,8 @@ export interface Circle {
 export interface WalkArea {
   allow: Shape[];
   block: Circle[];
+  /** Floor height under a point (the passage's stairs, §2.8); 0 if absent. */
+  floorY?: (x: number, z: number) => number;
 }
 
 const EPS = 1e-4;
@@ -48,6 +62,10 @@ function closestOnSegment(s: Extract<Shape, { kind: "capsule" }>, x: number, z: 
 }
 
 export function inShape(s: Shape, x: number, z: number): boolean {
+  if (s.kind === "box") {
+    const l = toLocal(s.frame, x, z);
+    return l.x >= s.x0 - EPS && l.x <= s.x1 + EPS && l.z >= s.z0 - EPS && l.z <= s.z1 + EPS;
+  }
   if (s.kind === "disk") return Math.hypot(x - s.x, z - s.z) <= s.r + EPS;
   if (s.kind === "ring") {
     const d = Math.hypot(x - s.x, z - s.z);
@@ -60,6 +78,13 @@ export function inShape(s: Shape, x: number, z: number): boolean {
 /** Nearest point inside `s` to (x, z). */
 export function closestInShape(s: Shape, x: number, z: number): { x: number; z: number } {
   if (inShape(s, x, z)) return { x, z };
+  if (s.kind === "box") {
+    const l = toLocal(s.frame, x, z);
+    return toWorld(s.frame, {
+      x: Math.max(s.x0, Math.min(s.x1, l.x)),
+      z: Math.max(s.z0, Math.min(s.z1, l.z)),
+    });
+  }
   if (s.kind === "capsule") {
     const c = closestOnSegment(s, x, z);
     const d = Math.hypot(x - c.x, z - c.z) || 1;
@@ -113,8 +138,13 @@ export function clampToWalkArea(
   return best ?? { x: prevX, z: prevZ };
 }
 
-/** The walkable area of a room in its own frame, including its hallways. */
-export function roomWalkArea(room: Room): WalkArea {
+/**
+ * The walkable area of a room in its own frame, including its hallways — and,
+ * for the room whose hallway holds a door of the service passage (§2.8), the
+ * passage itself: `passage` gives that hallway's ends[0] doorway wall and which
+ * side of the passage opens there.
+ */
+export function roomWalkArea(room: Room, passage?: { wall: number; side: 0 | 1 }): WalkArea {
   const allow: Shape[] = [];
   const block: Circle[] = [];
 
@@ -159,5 +189,25 @@ export function roomWalkArea(room: Room): WalkArea {
     }
   }
 
-  return { allow, block };
+  if (!passage) return { allow, block };
+
+  // The service passage (§2.8): symmetric corridors + the boiler room, whose
+  // fixtures are authored from side A and so mirror on side B.
+  const mount = passageFrame(doorFrame(passage.wall));
+  const shapes = passageWalkShapes(PLAYER_RADIUS);
+  for (const c of shapes.capsules) {
+    const a = toWorld(mount, c.a);
+    const b = toWorld(mount, c.b);
+    allow.push({ kind: "capsule", ax: a.x, az: a.z, bx: b.x, bz: b.z, r: c.r });
+  }
+  for (const b of shapes.boxes) allow.push({ kind: "box", frame: mount, ...b });
+  for (const c of PASSAGE_BLOCKS) {
+    const w = toWorld(mount, passage.side === 1 ? flipPassage(c) : c);
+    block.push({ x: w.x, z: w.z, r: c.r + PLAYER_RADIUS });
+  }
+  const floorY = (x: number, z: number) => {
+    const l = toLocal(mount, x, z);
+    return inPassage(l) ? floorYAt(l) : 0;
+  };
+  return { allow, block, floorY };
 }

@@ -1,7 +1,9 @@
 import { Suspense, useMemo } from "react";
 import { AdditiveBlending, DoubleSide, PlaneGeometry, Shape, ShapeGeometry } from "three";
 import { Billboard } from "@react-three/drei";
-import type { Exhibit, Hallway } from "../../model/types";
+import type { Artwork, Exhibit, Hallway } from "../../model/types";
+import { PASSAGE_MOUNT, PDOOR_H, PDOOR_W } from "../../geometry/passage";
+import { PassageView } from "../passage/PassageView";
 import {
   EXHIBIT_SLOTS,
   HALL_HEIGHT,
@@ -65,6 +67,32 @@ function hallShell() {
   return shell;
 }
 
+// The same walls with a doorway for the service passage (§2.8) cut into the left
+// wall of leg 1 (ends[0] coordinates), plus a lintel; UVs keep the painted light.
+let holed: { geo: PlaneGeometry; x: number; y: number; z: number; rot: number }[] | null = null;
+function passageWalls() {
+  if (holed) return holed;
+  const { walls } = hallShell();
+  const [first, ...rest] = HALL_WALLS.map(([a, b], i) => ({ a, b, w: walls[i] }));
+  const zTop = PASSAGE_MOUNT.z + PDOOR_W / 2; // nearer the room
+  const zBot = PASSAGE_MOUNT.z - PDOOR_W / 2;
+  const x = first.a.x;
+  const piece = (z0: number, z1: number, y0: number, y1: number) => {
+    const geo = new PlaneGeometry(Math.abs(z1 - z0), y1 - y0);
+    // Map v to the slice of the full-height gradient this piece covers.
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * (y1 - y0) + y0) / HALL_HEIGHT);
+    return { geo, x, y: (y0 + y1) / 2, z: (z0 + z1) / 2, rot: first.w.rot };
+  };
+  holed = [
+    piece(first.a.z, zTop, 0, HALL_HEIGHT),
+    piece(zBot, first.b.z, 0, HALL_HEIGHT),
+    piece(zTop, zBot, PDOOR_H, HALL_HEIGHT),
+    ...rest.map(({ w }) => ({ geo: w.geo, x: w.x, y: HALL_HEIGHT / 2, z: w.z, rot: w.rot })),
+  ];
+  return holed;
+}
+
 // Carpet runner down the centerline (three strips).
 const RUNNER_W = 1.5;
 const RUNNERS = [
@@ -77,10 +105,14 @@ export function HallwayView({
   hallway,
   frame,
   end,
+  passage,
 }: {
   hallway: Hallway;
   frame: Frame;
   end: 0 | 1;
+  /** This hallway holds a door of the service passage (§2.8): which side, and
+   *  whether to draw the passage behind it (only in its ends[0] room's frame). */
+  passage?: { side: 0 | 1; full: boolean; exhibits: Artwork[] };
 }) {
   const { floor, walls } = hallShell();
   const tex = sharedTextures();
@@ -94,11 +126,14 @@ export function HallwayView({
       <mesh geometry={floor} rotation-x={-Math.PI / 2} position-y={HALL_HEIGHT}>
         <meshBasicMaterial color={CEILING_COLOR} side={DoubleSide} />
       </mesh>
-      {walls.map((w, i) => (
-        <mesh key={i} geometry={w.geo} position={[w.x, HALL_HEIGHT / 2, w.z]} rotation-y={w.rot}>
-          <meshBasicMaterial color={WALL_COLOR} map={tex.wall} side={DoubleSide} />
-        </mesh>
-      ))}
+      {/* A passage hallway draws its walls from ends[0] (below), with the door
+          cut into them; the shell is symmetric, so nothing else changes. */}
+      {!passage &&
+        walls.map((w, i) => (
+          <mesh key={i} geometry={w.geo} position={[w.x, HALL_HEIGHT / 2, w.z]} rotation-y={w.rot}>
+            <meshBasicMaterial color={WALL_COLOR} map={tex.wall} side={DoubleSide} />
+          </mesh>
+        ))}
       {RUNNERS.map((r, i) => (
         <mesh key={i} rotation-x={-Math.PI / 2} position={[r.x, 0.004, r.z]} raycast={noRaycast}>
           <planeGeometry args={[r.w, r.l]} />
@@ -141,6 +176,16 @@ export function HallwayView({
             <WallPlate key={i} slot={slot} exhibit={exhibit} />
           );
         })}
+        {passage && (
+          <>
+            {passageWalls().map((w, i) => (
+              <mesh key={i} geometry={w.geo} position={[w.x, w.y, w.z]} rotation-y={w.rot}>
+                <meshBasicMaterial color={WALL_COLOR} map={tex.wall} side={DoubleSide} />
+              </mesh>
+            ))}
+            <PassageView side={passage.side} full={passage.full} exhibits={passage.exhibits} />
+          </>
+        )}
         {SIGN_SLOTS.map((s, i) => (
           <group key={i} position={[s.x, 2.2, s.z]} rotation-y={s.rot}>
             <TextPlane

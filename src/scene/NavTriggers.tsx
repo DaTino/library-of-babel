@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
-import type { Hallway, Room } from "../model/types";
+import type { Hallway, Passage, Room } from "../model/types";
 import { hallwayEndIndex } from "../model/deriveMuseum";
+import { passageFromRoom } from "../model/passage";
+import {
+  ROOM,
+  inBox,
+  inPassage,
+  passageProgress,
+  shouldSwapPassage,
+  toPassageLocal,
+} from "../geometry/passage";
 import {
   HALL_LENGTH,
   doorFrame,
@@ -29,14 +38,29 @@ interface Door {
 
 /**
  * Per-frame navigation checks for the current room:
+ *  - The service passage (§2.8): how far in the visitor is, and — once they
+ *    cross the middle of the boiler room — hand over to the far floor's room.
  *  - Hallways (§2.7): which one the visitor is in and how far along (for the HUD
  *    and the audio blend), and — once they pass its midpoint — hand over to the
  *    room at the far end.
  *  - The stair tower (§2.6): standing in its doorway and turning toward a flight
  *    (left = up, right = down) starts a climb. Clicking a flight also works.
  */
-export function NavTriggers({ room, hallways }: { room: Room; hallways: Map<string, Hallway> }) {
+export function NavTriggers({
+  room,
+  hallways,
+  passage,
+}: {
+  room: Room;
+  hallways: Map<string, Hallway>;
+  passage?: Passage;
+}) {
   const camera = useThree((s) => s.camera);
+  // The service passage (§2.8), if one of its doors is walked from this room.
+  const passageEnds = useMemo(
+    () => passageFromRoom(passage, hallways, room.id),
+    [passage, hallways, room.id],
+  );
   const fwd = useMemo(() => new Vector3(), []);
   // After arriving by the stairs we stand in the doorway: wait until the visitor
   // steps away before the doorway can start another climb.
@@ -82,6 +106,23 @@ export function NavTriggers({ room, hallways }: { room: Room; hallways: Map<stri
 
     const x = camera.position.x;
     const z = camera.position.z;
+
+    // --- the service passage (§2.8) ---
+    if (passageEnds) {
+      const l = toPassageLocal(doorFrame(passageEnds.here.wall), x, z);
+      if (inPassage(l)) {
+        if (shouldSwapPassage(l)) {
+          const { here, there } = passageEnds;
+          st.traversePassage(there.roomId, here.wall, there.wall);
+          return;
+        }
+        const p = { t: Math.round(passageProgress(l) * 100) / 100, room: inBox(ROOM, l) };
+        if (st.passage?.t !== p.t || st.passage?.room !== p.room) st.setPassage(p);
+        if (st.hallway) st.setHallway(null);
+        return;
+      }
+    }
+    if (st.passage) st.setPassage(null);
 
     // --- hallways ---
     let here: { id: string; otherRoomId: string; t: number } | null = null;

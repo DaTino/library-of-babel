@@ -1,6 +1,7 @@
 import type { MusicTrack, Room } from "../model/types";
 import type { MixEntry } from "./AudioEngine";
 import { profileForRoom } from "./profiles";
+import { ROOM_DOOR_T, STAIR_FOOT_T } from "../geometry/passage";
 
 /** The house playlist's key — one voice, shared by every place that plays it,
  *  so it carries on unbroken from hallway to atrium to stair (§6.6). */
@@ -28,6 +29,35 @@ export function combine(entries: MixEntry[]): MixEntry[] {
     out.set(e.key, prev ? { ...prev, weight: Math.hypot(prev.weight, e.weight) } : e);
   }
   return [...out.values()];
+}
+
+/** The boiler room's own voice (§2.8) — generated, not music. */
+export const BOILER_KEY = "boiler";
+
+/** How far along its hallway the passage door sits, from the room it's walked
+ *  from (door 7.6 m out along a 25 m hallway). */
+export const PASSAGE_DOOR_T = 0.3;
+
+/**
+ * Down the service passage (§2.8): whatever the hallway sounded like at the
+ * door is gone by the foot of the stair, while the boiler room's rumble only
+ * gathers slowly down the long corridor — distant at first, full at the room's
+ * door. `t` is passage progress, 0 at the door → 1 at the middle of the room.
+ */
+export function mixForPassage(
+  room: Room,
+  other: Room | undefined,
+  t: number,
+  house: MusicTrack[] | undefined,
+): MixEntry[] {
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  const up = (clamp(t / STAIR_FOOT_T) * Math.PI) / 2;
+  const down = (clamp(t / ROOM_DOOR_T) * Math.PI) / 2;
+  const upstairs = mixFor(room, other, PASSAGE_DOOR_T, house).map((e) => ({
+    ...e,
+    weight: e.weight * Math.cos(up),
+  }));
+  return [...upstairs, { key: BOILER_KEY, weight: Math.sin(down), boiler: true }];
 }
 
 /**

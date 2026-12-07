@@ -25,7 +25,25 @@ export type Arrival =
   | { kind: "fade" }
   | { kind: "hallway"; fromWall: number; toWall: number }
   | { kind: "stairs"; dy: number }
+  | {
+      kind: "passage";
+      fromWall: number;
+      toWall: number;
+      /** true: crossed the boiler room's middle to the far end (§2.8); false:
+       *  the lever moved this end's door — same side, another hallway. */
+      flip: boolean;
+    }
   | { kind: "settled" };
+
+/** How long the lever needs before it can be pulled again (ms). */
+export const LEVER_COOLDOWN_MS = 4000;
+
+/** Walking the service passage (§2.8): how far in (0 at this side's door → 1
+ *  at the middle of the boiler room) and whether we're in the boiler room. */
+export interface PassagePosition {
+  t: number;
+  room: boolean;
+}
 
 /** The hallway the visitor is walking in, and how far along it (0 at the current
  *  room's door → 1 at the far room's door). Drives the HUD + the audio blend. */
@@ -54,6 +72,15 @@ interface MuseumState {
   pendingTravel: string | null;
   isTraveling: boolean;
   hallway: HallwayPosition | null;
+  passage: PassagePosition | null;
+  /** Where the lever has moved the passage's doors (hallway ids, side 0 then
+   *  side 1); null until it's first pulled — then the configured pair holds. */
+  passageRoute: [string, string] | null;
+  /** Times the lever has been pulled, and when last (performance.now() ms). */
+  leverPulls: number;
+  lastLever: number;
+  /** A line shown briefly mid-screen ("Something moved."). */
+  notice: { text: string; at: number } | null;
   climb: Climb | null;
   /** Shown while standing in the stair tower's doorway (§2.6). */
   stairPrompt: StairPrompt;
@@ -81,6 +108,18 @@ interface MuseumState {
   /** Walked past a hallway's midpoint: hand over to the far room (§2.7). */
   traverseHallway: (toRoomId: string, fromWall: number, toWall: number) => void;
   setHallway: (h: HallwayPosition | null) => void;
+  /** Crossed the middle of the boiler room: hand over to the far floor (§2.8). */
+  traversePassage: (toRoomId: string, fromWall: number, toWall: number) => void;
+  setPassage: (p: PassagePosition | null) => void;
+  /** The lever by the boiler was pulled (§2.8): shake, say so, and let App pick
+   *  where the doors go. Ignored while it's still swinging back. */
+  pullLever: () => void;
+  /** Hang the passage off other hallways; `rebase` re-expresses the visitor
+   *  (standing inside it) in the frame of their side's new room. */
+  movePassage: (
+    route: [string, string],
+    rebase: { toRoomId: string; fromWall: number; toWall: number } | null,
+  ) => void;
   /** Start walking the spiral stair to another floor's atrium (§2.6). */
   startClimb: (toRoomId: string, dir: 1 | -1) => void;
   /** The climb reached the far landing: re-base into the destination atrium. */
@@ -109,6 +148,11 @@ export const useMuseumStore = create<MuseumState>((set) => ({
   pendingTravel: null,
   isTraveling: false,
   hallway: null,
+  passage: null,
+  passageRoute: null,
+  leverPulls: 0,
+  lastLever: -Infinity,
+  notice: null,
   climb: null,
   stairPrompt: null,
 
@@ -132,6 +176,7 @@ export const useMuseumStore = create<MuseumState>((set) => ({
       entryFromRoomId: s.currentRoomId,
       arrival: { kind: "fade" },
       hallway: null,
+      passage: null,
     })),
   endTravel: () => set({ isTraveling: false, pendingTravel: null }),
 
@@ -154,6 +199,47 @@ export const useMuseumStore = create<MuseumState>((set) => ({
           },
     ),
   setHallway: (hallway) => set({ hallway }),
+  traversePassage: (toRoomId, fromWall, toWall) =>
+    set((s) =>
+      busy(s) || toRoomId === s.currentRoomId
+        ? {}
+        : {
+            currentRoomId: toRoomId,
+            entryFromRoomId: s.currentRoomId,
+            arrival: { kind: "passage", fromWall, toWall, flip: true },
+            hallway: null,
+            // The same spot from the other side: still at the middle of the room.
+            passage: s.passage ? { ...s.passage, t: 1 } : null,
+          },
+    ),
+  setPassage: (passage) => set({ passage }),
+  pullLever: () =>
+    set((s) => {
+      const now = performance.now();
+      if (busy(s) || now - s.lastLever < LEVER_COOLDOWN_MS) return {};
+      return {
+        leverPulls: s.leverPulls + 1,
+        lastLever: now,
+        notice: { text: "Something moved.", at: now },
+      };
+    }),
+  movePassage: (route, rebase) =>
+    set((s) =>
+      !rebase || rebase.toRoomId === s.currentRoomId
+        ? { passageRoute: route }
+        : {
+            passageRoute: route,
+            currentRoomId: rebase.toRoomId,
+            entryFromRoomId: s.currentRoomId,
+            arrival: {
+              kind: "passage",
+              fromWall: rebase.fromWall,
+              toWall: rebase.toWall,
+              flip: false,
+            },
+            hallway: null,
+          },
+    ),
 
   startClimb: (toRoomId, dir) =>
     set((s) => (busy(s) ? {} : { climb: { toRoomId, dir }, stairPrompt: null, hovered: null })),

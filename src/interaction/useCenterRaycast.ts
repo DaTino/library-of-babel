@@ -84,6 +84,8 @@ export function useCenterRaycast() {
         document.exitPointerLock();
       } else if (h.kind === "stairs" && h.targetRoomId && h.climbDir) {
         startClimb(h.targetRoomId, h.climbDir); // stays pointer-locked for the climb
+      } else if (h.kind === "lever") {
+        useMuseumStore.getState().pullLever(); // stays pointer-locked: feel the floor move
       } else if (h.kind === "exit") {
         // Doorways are walked through now (§2.7) — hovering just names the way.
       } else if (h.artwork) {
