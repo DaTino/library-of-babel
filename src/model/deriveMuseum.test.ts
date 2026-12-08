@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveMuseum, hallwayEndIndex, hallwaysById, roomsById } from "./deriveMuseum";
+import { deriveMuseum, hallwayEndIndex, hallwaysById, liftStops, roomsById } from "./deriveMuseum";
 import type { ContentProvider, RoomContent } from "./deriveMuseum";
 import type { CultureId, RoomTheme } from "./types";
 import { FLOORS, type FloorConfig } from "../config/layout";
@@ -136,20 +136,25 @@ describe("deriveMuseum", () => {
     expect(new Set(cats).size).toBe(36);
   });
 
-  it("wires a finite staircase: ground up-only, top down-only, middle both", () => {
+  it("runs the lift from the entrance hall to every atrium, each stop reaching every other", () => {
     const m = deriveMuseum([floor("g", 0), floor("mid", 1), floor("top", 2)], stubContent);
-    const kindsOf = (floorId: string) =>
-      m.floors
-        .find((f) => f.id === floorId)!
-        .rooms.find((r) => r.kind === "atrium")!
-        .exits.map((e) => e.kind);
+    const stops = liftStops(m);
+    expect(stops.map((s) => s.kind)).toEqual(["entrance", "atrium", "atrium", "atrium"]);
+    expect(stops.map((s) => s.floorLevel)).toEqual([-1, 0, 1, 2]);
+    for (const s of stops) {
+      const to = s.exits.filter((e) => e.kind === "lift").map((e) => e.toRoomId);
+      expect(new Set(to)).toEqual(new Set(stops.filter((o) => o !== s).map((o) => o.id)));
+    }
+    // the entrance hall is a room like any other, and only the lift reaches it
+    expect(roomsById(m).get("entrance")).toBe(m.entrance);
+    const doorways = m.floors.flatMap((f) => f.rooms.flatMap((r) => r.exits));
+    expect(doorways.filter((e) => e.kind === "doorway" && e.toRoomId === "entrance")).toHaveLength(0);
+  });
 
-    expect(kindsOf("g")).toContain("staircase-up");
-    expect(kindsOf("g")).not.toContain("staircase-down");
-    expect(kindsOf("mid")).toContain("staircase-up");
-    expect(kindsOf("mid")).toContain("staircase-down");
-    expect(kindsOf("top")).toContain("staircase-down");
-    expect(kindsOf("top")).not.toContain("staircase-up");
+  it("has no entrance hall without a ground floor to open onto", () => {
+    const m = deriveMuseum([floor("up", 1)], stubContent);
+    expect(m.entrance).toBeUndefined();
+    expect(liftStops(m)).toHaveLength(1);
   });
 });
 

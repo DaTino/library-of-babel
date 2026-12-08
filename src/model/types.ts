@@ -144,12 +144,13 @@ export interface ArtWall {
   shelf: BookRef[]; // the books
 }
 
-export type ExitKind = "doorway" | "staircase-up" | "staircase-down";
+/** A doorway onto a hallway, or a stop of the lift at the atrium's centre (§2.6). */
+export type ExitKind = "doorway" | "lift";
 
 export interface Exit {
-  wallIndex?: number; // 0..5 for horizontal doorways; omitted for the central staircase
+  wallIndex?: number; // 0..5 for horizontal doorways; omitted for the lift
   kind: ExitKind;
-  toRoomId: string; // target room (or target floor's atrium for staircases)
+  toRoomId: string; // target room (for the lift: another stop — an atrium or the entrance hall)
   hallwayId?: string; // doorways open onto a walkable hallway (§2.7)
 }
 
@@ -186,7 +187,8 @@ export interface Hallway {
   exhibits: Exhibit[]; // 8, in slot order (§9.1)
 }
 
-export type RoomKind = "atrium" | "themed";
+/** The entrance hall (§3.3) is the lift's lowest stop, below the ground floor. */
+export type RoomKind = "atrium" | "themed" | "entrance";
 
 export interface Room {
   id: string; // "{floorId}:atrium" | "{floorId}:{CultureId}"
@@ -194,8 +196,8 @@ export interface Room {
   culture?: CultureId;
   title: string;
   artWalls: ArtWall[]; // 3 for themed, 0 for atrium
-  exits: Exit[]; // 3 for themed; 6 (+ staircase) for atrium
-  centerpiece?: Artwork; // large sculpture (themed rooms); atrium center = staircase
+  exits: Exit[]; // 3 for themed; 6 (+ the lift's other stops) for atrium
+  centerpiece?: Artwork; // large sculpture (themed rooms); atrium center = the lift
   theme: RoomTheme; // §6.6
   floorLevel: number; // derived convenience back-reference for navigation/rendering
 }
@@ -222,8 +224,10 @@ export interface Passage {
 
 export interface Museum {
   floors: Floor[]; // the tower (§2.6)
+  /** The entrance hall (§3.3): where a visit starts, the lift's lowest stop. */
+  entrance?: Room;
   passage?: Passage;
-  /** "House" music for the hallways, the atria and the stair (§6.6), and for any
+  /** "House" music for the hallways, the atria and the lift (§6.6), and for any
    *  room without its own. Absent → generated beds. */
   houseMusic?: MusicTrack[];
 }

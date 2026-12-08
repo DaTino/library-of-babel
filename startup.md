@@ -106,14 +106,15 @@ on the dev server; it isn't part of the production build.
 ## 3. Explore
 
 - **Click** anywhere to enter (this locks the mouse pointer to the window).
+- You begin in the **entrance hall**: walk down it, past the dinosaur skeletons, to the rotunda.
 - **W A S D** or **arrow keys** to walk; **move the mouse** to look around.
 - Walk through a **doorway** and down its **hallway** to reach the next room — each hallway is
   hung with natural-history exhibits, and the next room appears as you round its bend.
-- In an atrium, step into the **stair tower's doorway** and turn **left to ascend** or **right
-  to descend** (or click a flight) to climb to another floor.
+- To change floors, step onto the **lift** (the round platform in the rotunda and in every
+  atrium) and click a floor on its **console**.
 - Put the center reticle on an item (painting, book, artifact, or exhibit) — it highlights and
   shows a label. **Click** to open the art viewer or reader.
-- **R** returns to the floor's atrium; **Esc** releases the mouse.
+- **R** returns to the floor's atrium (not from the entrance hall); **Esc** releases the mouse.
 - Music fades in when you enter — Bach in the atria and hallways, each room's own music inside
   it — and blends as you walk; the line under the buttons names what's playing. Toggle it with
   the **🔊** button or **M**.

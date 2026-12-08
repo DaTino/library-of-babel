@@ -3,7 +3,7 @@ import type { MusicManifest } from "./types";
 
 /**
  * The downloaded soundtrack (§6.6, §8.7): each themed room gets its culture's
- * playlist, and the museum gets its house music (hallways, atria, the stair).
+ * playlist, and the museum gets its house music (hallways, atria, the lift).
  * Applied before curation (§8.6), so a room's curated music still wins.
  */
 

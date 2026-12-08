@@ -2,7 +2,7 @@ import type { CultureId } from "../model/types";
 
 /**
  * src/config/layout.ts — single source of truth for floors, rooms, and ring
- * order (§2.5). The per-floor wheel graph (§2.2) and the vertical staircase
+ * order (§2.5). The per-floor wheel graph (§2.2) and the lift's vertical
  * edges (§2.6) are DERIVED from this at load time (see model/deriveMuseum.ts).
  * Do not hand-author adjacency.
  */

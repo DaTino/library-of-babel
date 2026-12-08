@@ -17,7 +17,9 @@ import { FLOORS } from "../config/layout";
 import { HALLWAY_EXHIBITS } from "../config/hallways";
 import { PASSAGE_HALLWAYS } from "../config/passage";
 import { EXHIBIT_CATEGORIES, EXHIBIT_CATEGORY_IDS, arrangeExhibits } from "../data/exhibits";
-import { cultureTitle } from "./labels";
+import { ENTRANCE_ID, cultureTitle } from "./labels";
+import { ENTRANCE_THEME } from "../data/themes";
+import { ENTRANCE_LEVEL } from "../geometry/lift";
 
 /** Art content for one themed room. `wallIndex` is assigned by deriveMuseum. */
 export interface RoomContent {
@@ -33,6 +35,8 @@ export interface RoomContent {
 export interface ContentProvider {
   themeFor(culture: CultureId): RoomTheme;
   atriumTheme(floor: FloorConfig): RoomTheme;
+  /** The entrance hall's theme (§3.3). Optional: absent → ENTRANCE_THEME. */
+  entranceTheme?(): RoomTheme;
   contentFor(floor: FloorConfig, culture: CultureId): RoomContent;
   /** One hallway's 8 exhibits in slot order (§9.1). Optional: providers that
    *  don't supply exhibits get placeholders. */
@@ -61,17 +65,16 @@ function hallwayCategory(floor: FloorConfig, kind: "spokes" | "rim", i: number):
 
 /**
  * Build the full museum graph from the FLOORS config (§2.5).
- * The per-floor wheel graph (§2.2) and the vertical staircase edges (§2.6) are
- * DERIVED here — adjacency is never hand-authored.
+ * The per-floor wheel graph (§2.2) and the lift's vertical edges (§2.6) are
+ * DERIVED here — adjacency is never hand-authored. The lift stops at every
+ * atrium and, below the ground floor, at the entrance hall (§3.3); each stop has
+ * a "lift" exit to every other.
  */
 export function deriveMuseum(
   floors: readonly FloorConfig[] = FLOORS,
   content: ContentProvider,
 ): Museum {
-  // Sort by level so staircase linking (atrium n <-> atrium n+1) is unambiguous.
   const ordered = [...floors].sort((a, b) => a.level - b.level);
-  const byLevel = new Map<number, FloorConfig>();
-  for (const f of ordered) byLevel.set(f.level, f);
 
   const builtFloors: Floor[] = ordered.map((floor) => {
     const ring = floor.ring;
@@ -132,12 +135,6 @@ export function deriveMuseum(
       hallwayId: spokeId(floor, culture),
     }));
 
-    // Vertical staircase edges (§2.6). Finite tower: ground = up-only, top = down-only.
-    const above = byLevel.get(floor.level + 1);
-    const below = byLevel.get(floor.level - 1);
-    if (above) atriumExits.push({ kind: "staircase-up", toRoomId: atriumId(above) });
-    if (below) atriumExits.push({ kind: "staircase-down", toRoomId: atriumId(below) });
-
     const atrium: Room = {
       id: atriumId(floor),
       kind: "atrium",
@@ -197,7 +194,39 @@ export function deriveMuseum(
     };
   });
 
-  return { floors: builtFloors, passage: derivePassage(builtFloors, content) };
+  // The entrance hall opens onto the ground floor (level 0) by the lift (§3.3).
+  const entrance: Room | undefined = builtFloors.some((f) => f.level === 0)
+    ? {
+        id: ENTRANCE_ID,
+        kind: "entrance",
+        title: "The Entrance Hall",
+        artWalls: [],
+        exits: [],
+        theme: content.entranceTheme?.() ?? ENTRANCE_THEME,
+        floorLevel: ENTRANCE_LEVEL,
+      }
+    : undefined;
+
+  // The lift (§2.6): every stop reaches every other, bottom to top.
+  const stops: Room[] = [
+    ...(entrance ? [entrance] : []),
+    ...builtFloors.map((f) => f.rooms.find((r) => r.kind === "atrium")!),
+  ];
+  for (const stop of stops) {
+    for (const other of stops) {
+      if (other !== stop) stop.exits.push({ kind: "lift", toRoomId: other.id });
+    }
+  }
+
+  return { floors: builtFloors, entrance, passage: derivePassage(builtFloors, content) };
+}
+
+/** The lift's stops, bottom to top: the entrance hall, then each floor's atrium. */
+export function liftStops(museum: Museum): Room[] {
+  const atria = [...museum.floors]
+    .sort((a, b) => a.level - b.level)
+    .map((f) => f.rooms.find((r) => r.kind === "atrium")!);
+  return museum.entrance ? [museum.entrance, ...atria] : atria;
 }
 
 /** The service passage (§2.8), if both of its configured hallways exist. */
@@ -231,6 +260,7 @@ export function hallwayEndIndex(hallway: Hallway, roomId: string): 0 | 1 | -1 {
 /** Flat id → Room lookup across the whole tower (navigation convenience). */
 export function roomsById(museum: Museum): Map<string, Room> {
   const map = new Map<string, Room>();
+  if (museum.entrance) map.set(museum.entrance.id, museum.entrance);
   for (const floor of museum.floors) {
     for (const room of floor.rooms) map.set(room.id, room);
   }

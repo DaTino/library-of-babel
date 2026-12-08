@@ -539,7 +539,7 @@ function DefaultMusicList({ fallback, replaced }: { fallback: DefaultMusic; repl
         {replaced ? "Replaces " : "Playing "}
         {fallback.kind === "room"
           ? "its downloaded soundtrack, in order and looped:"
-          : "the house music (also heard in the hallways and on the stair):"}
+          : "the house music (also heard in the hallways, the entrance hall and on the lift):"}
       </p>
       {fallback.note && <p className="admin__note">{fallback.note}</p>}
       {!replaced && (

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Vector3 } from "three";
 import type { Hallway, Passage, Room } from "../model/types";
 import { hallwayEndIndex } from "../model/deriveMuseum";
 import { passageFromRoom } from "../model/passage";
@@ -21,12 +20,8 @@ import {
   toLocal,
   type Frame,
 } from "../geometry/hallway";
-import { TOWER_DOOR_HALF_ANGLE, TOWER_RADIUS, doorAngle } from "../geometry/stairs";
-import { useMuseumStore, type StairPrompt } from "../state/store";
-import { climbState } from "../navigation/climbState";
-
-// Facing needed (dot of view with the stair's direction) to step onto a flight.
-const STAIR_FACING = 0.35;
+import { onPlatform } from "../geometry/lift";
+import { useMuseumStore } from "../state/store";
 
 interface Door {
   frame: Frame;
@@ -43,8 +38,8 @@ interface Door {
  *  - Hallways (§2.7): which one the visitor is in and how far along (for the HUD
  *    and the audio blend), and — once they pass its midpoint — hand over to the
  *    room at the far end.
- *  - The stair tower (§2.6): standing in its doorway and turning toward a flight
- *    (left = up, right = down) starts a climb. Clicking a flight also works.
+ *  - The lift (§2.6): whether the visitor is standing on its platform — the
+ *    console only works from there, and the HUD says so.
  */
 export function NavTriggers({
   room,
@@ -61,10 +56,6 @@ export function NavTriggers({
     () => passageFromRoom(passage, hallways, room.id),
     [passage, hallways, room.id],
   );
-  const fwd = useMemo(() => new Vector3(), []);
-  // After arriving by the stairs we stand in the doorway: wait until the visitor
-  // steps away before the doorway can start another climb.
-  const armed = useRef(true);
 
   const doors = useMemo<Door[]>(() => {
     const list: Door[] = [];
@@ -85,24 +76,12 @@ export function NavTriggers({
     return list;
   }, [room, hallways]);
 
-  const stairs = useMemo(() => {
-    if (room.kind !== "atrium") return null;
-    const up = room.exits.find((e) => e.kind === "staircase-up")?.toRoomId;
-    const down = room.exits.find((e) => e.kind === "staircase-down")?.toRoomId;
-    if (!up && !down) return null;
-    return { up, down, angle: doorAngle(room.floorLevel) };
-  }, [room]);
-
-  // Just stepped off the stair? Disarm until we walk away from the doorway.
-  useEffect(() => {
-    armed.current = !climbState.steppedOff;
-    climbState.steppedOff = false;
-  }, [room.id]);
+  const isStop = room.kind === "atrium" || room.kind === "entrance";
 
   useFrame(() => {
     const st = useMuseumStore.getState();
-    // Mid-fade, mid-climb, or a room change not yet committed: hold still.
-    if (st.isTraveling || st.climb || st.currentRoomId !== room.id) return;
+    // Mid-fade, mid-ride, or a room change not yet committed: hold still.
+    if (st.isTraveling || st.ride || st.currentRoomId !== room.id) return;
 
     const x = camera.position.x;
     const z = camera.position.z;
@@ -140,46 +119,9 @@ export function NavTriggers({
     const cur = st.hallway;
     if (cur?.id !== here?.id || cur?.t !== here?.t) st.setHallway(here);
 
-    // --- stair tower doorway ---
-    if (!stairs) {
-      if (st.stairPrompt) st.setStairPrompt(null);
-      return;
-    }
-    const r = Math.hypot(x, z);
-    const off = Math.atan2(z, x) - stairs.angle;
-    const dAng = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-    const near = r < TOWER_RADIUS + 1.8 && dAng < 0.7;
-    const prompt: StairPrompt = !near
-      ? null
-      : stairs.up && stairs.down
-        ? "both"
-        : stairs.up
-          ? "up"
-          : "down";
-    if (prompt !== st.stairPrompt) st.setStairPrompt(prompt);
-    if (!near) {
-      armed.current = true;
-      return;
-    }
-
-    const inDoorway = r < TOWER_RADIUS + 0.35 && dAng < TOWER_DOOR_HALF_ANGLE + 0.06;
-    if (!inDoorway || !armed.current) return;
-
-    camera.getWorldDirection(fwd);
-    const flen = Math.hypot(fwd.x, fwd.z) || 1;
-    // Tangent of the rising stair at the doorway (left, facing in).
-    const upDot = (fwd.x * -Math.sin(stairs.angle) + fwd.z * Math.cos(stairs.angle)) / flen;
-    // Facing into the tower (toward its axis).
-    const inDot = (fwd.x * -Math.cos(stairs.angle) + fwd.z * -Math.sin(stairs.angle)) / flen;
-
-    let dir: 1 | -1 | 0 = 0;
-    if (stairs.up && stairs.down) dir = upDot > STAIR_FACING ? 1 : upDot < -STAIR_FACING ? -1 : 0;
-    else if (stairs.up && (upDot > STAIR_FACING || inDot > 0.5)) dir = 1;
-    else if (stairs.down && (upDot < -STAIR_FACING || inDot > 0.5)) dir = -1;
-    if (dir === 0) return;
-
-    armed.current = false;
-    st.startClimb((dir === 1 ? stairs.up : stairs.down)!, dir);
+    // --- the lift ---
+    const aboard = isStop && onPlatform(x, z);
+    if (aboard !== st.onLift) st.setOnLift(aboard);
   });
 
   return null;

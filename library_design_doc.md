@@ -2,8 +2,8 @@
 
 ### Design Document (living — update as decisions are made)
 
-**Status:** Draft v0.21
-**Last updated:** 2026-12-07
+**Status:** Draft v0.22
+**Last updated:** 2026-12-08
 **Owner:** (you)
 **Build agent:** Claude Code
 
@@ -104,24 +104,25 @@ The per-floor wheel graph **and** the vertical connections between floors (§2.6
 
 ### 2.6 The tower — vertical extensibility (DECIDED)
 
-**Decided:** capacity grows **vertically, not horizontally.** The museum is a **tower of floors**, each floor an identical structure — one hexagonal atrium + a 6-room ring (\(W_6\)). Floors are stacked and connected by a **spiral staircase at the center of each atrium**.
+**Decided:** capacity grows **vertically, not horizontally.** The museum is a **tower of floors**, each floor an identical structure — one hexagonal atrium + a 6-room ring (\(W_6\)). Floors are stacked and connected through the **center of each atrium** — by a spiral staircase until v0.21, and since v0.22 by a **lift**: a round platform that rides one shaft through every atrium (below).
 
 This is the cleaner answer to the many-door problem from v0.2, and it is strongly on-theme: Borges's Library is an indefinite vertical series of hexagonal galleries joined by spiral staircases winding up and down. The tower _is_ the Babel metaphor.
 
 Consequences:
 
-- **Every atrium stays hexagonal forever** — exactly 6 room-exits. No parametric N-gon needed. The atrium's center is no longer a sculpture but the **staircase** (up + down).
+- **Every atrium stays hexagonal forever** — exactly 6 room-exits. No parametric N-gon needed. The atrium's center is no longer a sculpture but the way up and down — the **lift** (v0.22; the stair tower before it).
 - **Adding capacity = appending a floor** to `FLOORS` (§2.5): a new atrium, a new 6-room ring, its own themes/art. Literature is global (§8.5), so new floors need art + themes only.
-- **Vertical adjacency:** `atrium(level n) ↔ atrium(level n+1)` via the staircase. **Decided (Q15): the tower is finite** — the ground floor's staircase goes up only, the top floor's goes down only, and the staircase visibly terminates at both ends. Floors are **fully authored**, not procedural (simplifies the content pipeline — no generated upper floors to source). The "endless tower" idea is parked as a possible future mode, not v1.
+- **Vertical adjacency:** the lift joins every atrium to every other (and, below the ground floor, to the entrance hall, §3.3) — each stop has a `lift` exit to each of the others. **Decided (Q15): the tower is finite** — the shaft visibly ends at both ends: in a shallow pit under the entrance hall's rotunda, and in a glazed lantern over the top floor's atrium. Floors are **fully authored**, not procedural (simplifies the content pipeline — no generated upper floors to source). The "endless tower" idea is parked as a possible future mode, not v1.
 - **Floors can be themed sets:** floor 1 = the six cultures here; later floors can be other groupings (e.g., a floor of modern movements, a floor of mythologies). That's a content decision per floor, not an engine change.
 
-**The stair tower (v0.16, Q13 revisited).** The staircase is an **enclosed spiral stair tower** at the center of every atrium — a stone cylinder (r ≈ 2.9 m) around a central column, with a **doorway on each floor**. Inside, **one continuous helix** climbs the whole museum: 1.5 turns per floor, 8 m floor-to-floor (4.5 m atrium + slab), a flat landing at each doorway. Because the tower is genuinely vertical, stacked floors are **Euclidean** — so a climb is a real walk through real geometry rather than a fade:
+**The lift (v0.22).** The enclosed spiral stair tower of v0.16–v0.21 (a walked climb up one continuous helix) gave way to a **lift**: a round platform at the center of every atrium, riding **one vertical shaft through the whole building** — the entrance hall's rotunda, then each floor's atrium. The stops are stacked for real (8 m floor to floor; the entrance hall 14 m below the ground floor), so a ride is a real trip through real geometry, never a fade:
 
-- Step into the doorway and turn **left to ascend / right to descend** (or click the flight; the ground floor only goes up, the top only down). A HUD hint says so.
-- The camera is walked in, up (or down) the helix, and out through the far floor's doorway (~9 s). Position is scripted; **look stays free** — the body turns with the spiral and mouse-look is layered on top, with eased starts/stops and no head-bob (motion comfort, §12).
-- During the climb **both atria are drawn**, stacked; their key lights crossfade while the visitor is deep in the tower (out of sight of both). At the far landing the store **re-bases** the coordinates by one floor in the same commit that swaps the scene — invisible.
-- Doorways alternate by half a turn (30°, 210°, …) so each one faces a signed hallway door across the atrium: you step off facing a way onward.
-- Geometry + math: `geometry/stairs.ts`; tower: `scene/props/StairTower.tsx`; animation: `scene/StairClimb.tsx`.
+- **The platform** (r 2.3 m) sits flush in a well in the floor: inlaid marble with a compass star in a brass rim, a waist-high brass railing open at two sides, and a small **console** on a pedestal — a sloping brass plate with one lit button per stop, top floor first, the one for where you are glowing. Hovering a row names it (*Ride to the Upper Gallery ↑*, *Ground Floor — you are here*); clicking it rides there — from the platform only (*"Step onto the platform first."*). A HUD hint shows while you stand on it.
+- **A ride**: the railing's curved **gates slide shut** and the bronze **hatches** in the ceilings it passes **part**; the platform rises (or sinks) through the shaft, eased from rest to rest (~5 s a floor, under 4.5 m/s at its fastest), and **every stop it passes is drawn**, stacked at its height — you see the atrium you leave drop away and the next one come down to meet you. Height is scripted; **look stays free**, and you keep your spot on the platform. On arrival the gates open and the store **re-bases** by the distance ridden in the same commit that swaps the scene — invisible. A soft electric hum while it moves and a two-note chime on arrival (`AudioEngine.liftStart` / `liftArrive`).
+- **Light** is shared out between the stops by how near the platform is to each (`rideState.weights`, summing to 1), so it never dips mid-ride and the stop arrived at is lit exactly as it always is when the re-base happens; the fog blends the same way.
+- **It is always where you are.** The lift has no position of its own between rides: it's drawn in whichever stop you're in. However you reach a floor — by the lift, by **R**, or by the service passage, whose lever can carry you to a different floor (§2.8) — the platform is waiting when you walk into that floor's atrium.
+- Each stop's shaft parts: a gilded rim round the well; overhead a bronze rosette **hatch** and a short shaft through the slab to the next floor's well — or, over the top floor, a **glass lantern** pouring daylight down onto the platform; and under the entrance hall a shallow pit.
+- Geometry + timing: `geometry/lift.ts`; platform, railing, gates and console: `scene/lift/Lift.tsx`; wells, hatches, shaft and skylight: `scene/lift/LiftShaft.tsx`; the ride: `scene/lift/LiftRide.tsx` + `navigation/rideState.ts`.
 
 ### 2.7 Hallways — walkable corridors with a seamless hand-over (DECIDED, Q16)
 
@@ -153,7 +154,7 @@ A bit of weirdness under the Library. In the Ground Floor's **Teeth & Bones** ha
 - **The twist (v0.21).** Along the middle 46 m of the long corridor its section turns **one full revolution** about the corridor's axis (`TWIST`, `twistAt` — eased in and out so the corners meet the straight ends smoothly; one turn so everything beyond comes back upright). The twisted stretch is real geometry (`scene/passage/twistGeometry.ts`: its four faces, the pipes and the bulbs and their pools all follow the turn; UVs are the untwisted corridor's, so brick and concrete run straight on). Walking it, **gravity follows the floor**: `PassageWarp` turns the whole drawn world — one group around everything in the Scene — back by the corridor's turn where you stand, about its axis, so the floor underfoot is always level and the corridor ahead corkscrews away; walk on and the Library rolls around you. The camera itself never tilts, so walking, collision and every hand-over stay flat and exact (a test checks the floor under the visitor lands level). Both sides twist (the far side's is the point reflection, same handedness).
 - **The lever (v0.21).** Beside the boiler stands a red iron lever in a cast housing, plated **DIVERTER — do not operate**. Pull it (click): an iron clank and a long groan through the floor (`AudioEngine.rumble`), the view shakes for a moment (`PassageWarp` jolts the world about the eye; not with reduced motion), **"Something moved."** fades up mid-screen — and **both doors move**: the passage now opens off two other room-to-room hallways, on different floors, neither of them one it used before (`model/passage.ts` `nextPassageRoute`; never a spoke hallway, whose `ends[0]` is an atrium with no rock beside its stair). The visitor, standing in the boiler room, is re-based into their side's new room in the same commit (`movePassage` → `CameraRig`, `passageRebasePose` — the same passage-local spot under the new hallway), so nothing in view changes; walk back the way you came and you climb out somewhere else. The route lives in the store (`passageRoute`) for the session — a reload puts the doors back. It can be pulled again once it has swung back up (4 s).
 - **What's there.** Brick, concrete, pipes along the ceilings, caged bulbs (some flicker and cut out), the riveted **Babel Steam Boiler No. 7** on its brick firebox with a breathing orange glow, pressure gauges in the red, the lever, a coal heap, a chalk magic circle ringed by guttering candles, a workbench — and **14 occult objects** (from Wikimedia Commons, credited in Sources): John Dee's Seal of God and his obsidian mirror, the Devil of the Codex Gigas, a Voynich page, Pazuzu, an Aramaic incantation bowl, a Lamashtu amulet, a witch bottle, the Hand of Glory, the Malleus Maleficarum, Splendor Solis, and three Rider–Waite tarot cards (the Moon, Death, the Tower) tacked to the approach walls. Everything is unlit with painted-on light, like the hallways. The boiler room's contents are placed relative to its middle, so the room can move without re-authoring them. Its objects count toward the texture budget on every floor (§12), since the lever can bring the passage to any of them.
-- **Atmosphere.** The fog thickens and warms as you descend (`PassageAtmosphere`). The music is gone by the foot of the stair, and the boiler gathers from a distant murmur to full at the room's door: a generated rumble that breathes, mains hum, hisses of steam and pipes knocking in the walls (`AudioEngine.buildBoiler`, mixed by `mixForPassage`). The HUD reads **Service Passage · Staff only · mind the steps** and, in the boiler room, **The Boiler Room · Somewhere beneath the Library** — no floor.
+- **Atmosphere.** The fog thickens and warms as you descend (`scene/Atmosphere.tsx`). The music is gone by the foot of the stair, and the boiler gathers from a distant murmur to full at the room's door: a generated rumble that breathes, mains hum, hisses of steam and pipes knocking in the walls (`AudioEngine.buildBoiler`, mixed by `mixForPassage`). The HUD reads **Service Passage · Staff only · mind the steps** and, in the boiler room, **The Boiler Room · Somewhere beneath the Library** — no floor.
 - **Not yet (backlog §10):** mild scares, whispers, things that move.
 
 Code: `geometry/passage.ts` (tested), `model/passage.ts` (tested), `scene/passage/` (`PassageView`, `PassageWarp`, `PassageAtmosphere`, `twistGeometry`, textures), and the hooks in `navigation/walkable.ts`, `scene/NavTriggers.tsx`, `scene/CameraRig.tsx`, `scene/hallway/HallwayView.tsx` (which cuts the doorway into the hallway wall) and `App.tsx` (the current route, and what the lever does).
@@ -177,8 +178,17 @@ Code: `geometry/passage.ts` (tested), `model/passage.ts` (tested), `scene/passag
 ### 3.2 Atrium
 
 - Always a **hexagonal** shell (one floor = 6 rooms), with **all 6 walls as exits** (no art walls). No parametric N-gon needed — capacity grows vertically (§2.6).
-- **Center holds the spiral stair tower** connecting to the floors above/below (replaces the v0.2 "meta sculpture" idea; §2.6). Its doorway is signed "↑ Ascend · Descend ↓"; on the ground floor it ascends only, on the top floor it descends only. The atrium's floor and ceiling are pierced so the tower runs straight through.
-- Each exit is labeled/themed so the visitor can tell which culture lies beyond (signage, a color/material cue, or a "vestibule" preview). With the staircase, the atrium is the main wayfinding anchor and the floor's identity marker — keep it legible.
+- **Center holds the lift** to the other floors and the entrance hall (replaces the v0.2 "meta sculpture" idea, and since v0.22 the spiral stair tower; §2.6). Its floor and ceiling are pierced by the lift's shaft — a bronze hatch overhead, or on the top floor a glass lantern.
+- Each exit is labeled/themed so the visitor can tell which culture lies beyond (signage, a color/material cue, or a "vestibule" preview). With the lift, the atrium is the main wayfinding anchor and the floor's identity marker — keep it legible.
+- **Sunlit (v0.22).** The atria are taller than the galleries (7 m) and pale: cream plaster, white marble, gilt trim, a pair of pilasters either side of every door and an entablature round the room. Over every door a half-round **"thermal" window** (the classical baths' window, with two mullions) lets in daylight; one sun, shared by every atrium and the entrance hall, slants in through the windows on its side as soft **shafts of light** (`scene/sun.tsx`), and a directional light adds to the lanterns. Clear, pale air replaces the galleries' dim fog, blending back as you walk down a hallway (`scene/Atmosphere.tsx`).
+
+### 3.3 Entrance hall (v0.22)
+
+Where a visit starts. You stand inside the **street doors**, thrown open on bright daylight, at the end of a long **nave** of white marble — 24 m wide, 48 m long, 12 m high, under a **glass roof** of iron glazing bars between coffering beams. **Colonnades** of fluted columns carry an entablature down both sides, with tall round-headed windows between them; the sun comes in through the east side's and slants across the floor, and the columns and skeletons **cast real shadows** (the one shadow-casting light in the Library). A verde-antico runner leads down the aisle to a great arch, over which the frieze reads **THE LIBRARY OF BABEL**, and through it into a **domed rotunda** — a coffered saucer dome, round windows in its drum, the Library's name running round under the dome — whose oculus is the bottom of the lift's shaft. The lift waits in the middle of its floor; a sign says it goes up to the galleries. A welcome panel by the doors says what the Library is and how to begin.
+
+- **The skeletons.** Either side of the aisle, on low marble plinths, stand two mounted dinosaur skeletons, built procedurally from bone shapes (vertebrae with their spines, ribs, chevrons, pelvis, limb bones, claws, and a skull and jaw cut through with their openings — `scene/entrance/skeleton.ts`, one merged mesh each, nothing to source or license): a **Diplodocus** (~21 m, its long neck raised, walking in toward the rotunda, its whip tail toward the doors) and a **Tyrannosaurus rex** (~12 m, mid-stride, turning toward the visitor), each held up by iron armature rods, with a label lectern at its plinth's corner. Hovering either names it.
+- **Connected by the lift.** The entrance hall is level −1, the lift's lowest stop: it rises 14 m up through the rotunda and its oculus into the Ground Floor's atrium (and on, if you choose). It belongs to no floor — **R** does nothing here, and the texture budget holds nothing for it (it hangs no art).
+- **Model:** `Museum.entrance` (a `Room` of kind `"entrance"`, id `entrance`, derived when there's a ground floor); the store starts the visit there. Layout: `geometry/entrance.ts`; the hall: `scene/entrance/EntranceHall.tsx`.
 
 ---
 
@@ -210,8 +220,8 @@ interface Floor {
   hallways: Hallway[]; // one per doorway edge (12), DERIVED (§2.7)
 }
 
-// Navigation graph is derived: per-floor wheel (§2.2) + vertical staircase edges
-// atrium(level n) <-> atrium(level n+1).
+// Navigation graph is derived: per-floor wheel (§2.2) + the lift's vertical edges —
+// every atrium (and the entrance hall, §3.3) <-> every other (v0.22).
 
 // A walkable corridor between two rooms (§2.7) — exists in both rooms' frames.
 interface Hallway {
@@ -238,15 +248,15 @@ interface Room {
   culture?: CultureId;
   title: string;
   artWalls: ArtWall[]; // 3 for themed, 0 for atrium
-  exits: Exit[]; // 3 for themed; 6 (+ staircase) for atrium
-  centerpiece?: Artwork; // large sculpture (themed rooms); atrium center = staircase
+  exits: Exit[]; // 3 for themed; 6 (+ the lift's other stops) for atrium
+  centerpiece?: Artwork; // large sculpture (themed rooms); atrium center = the lift
   theme: RoomTheme; // colors, lighting, ambient audio, materials (§6.6)
 }
 
 interface Exit {
   wallIndex?: number; // 0..5 for horizontal doorways
-  kind: "doorway" | "staircase-up" | "staircase-down";
-  toRoomId: string; // target room (or target floor's atrium for staircases)
+  kind: "doorway" | "lift";
+  toRoomId: string; // target room (for the lift: another stop)
   hallwayId?: string; // doorways open onto a hallway (§2.7)
 }
 
@@ -268,7 +278,8 @@ interface MusicTrack {
   volume: number; // 0–1
   source: SourceRef; // credited in Sources (§8.4)
 }
-// Museum also carries houseMusic?: MusicTrack[] — hallways, atria, the stair (§6.6)
+// Museum also carries houseMusic?: MusicTrack[] — hallways, atria, the lift (§6.6),
+// and entrance?: Room — the entrance hall, kind "entrance" (§3.3)
 
 interface ArtWall {
   wallIndex: number; // 0..5
@@ -352,7 +363,7 @@ As specified, sculptures/artifacts are **billboarded sprites** (a textured quad 
 
 ### 6.4 Lighting & mood
 
-Per-culture `RoomTheme` controls ambient color, key light, and material palette so each wing feels distinct (warm sandstone for Egypt, cool marble for Greece, etc.). Keep it readable — visitors must be able to see the art and read spines. **v0.17:** themes also pick a floor and wall finish (`materials.floorStyle` / `wallStyle`, drawn by `scene/surfaces.ts`); atria are lit by three hanging lanterns around the stair tower rather than one central light.
+Per-culture `RoomTheme` controls ambient color, key light, and material palette so each wing feels distinct (warm sandstone for Egypt, cool marble for Greece, etc.). Keep it readable — visitors must be able to see the art and read spines. **v0.17:** themes also pick a floor and wall finish (`materials.floorStyle` / `wallStyle`, drawn by `scene/surfaces.ts`); atria are lit by three hanging lanterns around the stair tower rather than one central light. **v0.22:** the atria and the entrance hall are **daylit** — one sun, as a directional light (casting shadows in the entrance hall only), visible shafts through the windows facing it, pale air, and a much lighter palette (§3.2, §3.3); the galleries keep their own lighting.
 
 ### 6.5 Interaction
 
@@ -360,7 +371,7 @@ Raycast from camera/cursor. Hover → highlight + label. Click → open the rele
 
 ### 6.6 Audio — per-culture ambient soundscape (DECIDED, Q9)
 
-**Since v0.19 the museum plays recorded music** (§8.7): a "utopian scholastic" **house music** — J. S. Bach played by Kimiko Ishizaka (CC0) — in the atria, on the stair and in the hallways, and in each themed room a short playlist of music from (or about) its culture. The generated beds described below remain as the fallback when no soundtrack has been downloaded. How it plays:
+**Since v0.19 the museum plays recorded music** (§8.7): a "utopian scholastic" **house music** — J. S. Bach played by Kimiko Ishizaka (CC0) — in the entrance hall, the atria, on the lift and in the hallways, and in each themed room a short playlist of music from (or about) its culture. The generated beds described below remain as the fallback when no soundtrack has been downloaded. How it plays:
 
 - **Where each sound comes from** (`audio/mix.ts`): a room's own playlist (`RoomTheme.music` — the downloaded soundtrack, or the owner's curated track, §8.6), else the house music (`Museum.houseMusic`), else its generated bed.
 - **The hallway walk** — leaving a room, its music fades into the house music by the bend of the hallway, and the bend hands over to the room ahead: _room → Bach → room_, equal-power throughout and symmetric in the walk, so the frame swap at the bend (§2.7) is inaudible. Two places that both play the house music (an atrium and a room without its own) stay on it unbroken; entries for the same voice combine by power so there's no bump. Without house music, the two rooms crossfade directly, as before. A jump (R → atrium) crossfades gently.
@@ -397,7 +408,7 @@ A global "Credits / Sources" view listing every asset currently loaded with prov
 
 Deliberately minimal (the space is supposed to be confusing). The atrium's labeled exits are the anchor. Consider a single "return to atrium" affordance so visitors are never truly lost. **Avoid** a full map — it would defeat §2.3.
 
-Implemented: **R** returns to the floor's atrium (a fade); hovering a doorway names where its hallway leads; in a hallway the HUD names the exhibit and the two rooms it joins; in the stair tower's doorway a hint says which way is up.
+Implemented: **R** returns to the floor's atrium (a fade); hovering a doorway names where its hallway leads; in a hallway the HUD names the exhibit and the two rooms it joins; on the lift's platform a hint says to choose a floor on its console, and the console names every floor (v0.22). R does nothing in the entrance hall, which belongs to no floor.
 
 ---
 
@@ -604,7 +615,8 @@ Phases 0–6 are complete (v1 is feature- and content-complete). Nothing below i
   - **Code-split** the Three.js bundle (the >500 kB build warning).
 - **Interaction & platform.**
   - **WebXR** — add a controller behind the existing swappable seam (`controls/`, §5 / Q7) for headset exploration.
-  - ✅ **Done (v0.16).** **Walked spiral staircase** instead of the fade (Q13) — an enclosed stair tower with an animated climb; position scripted (no collision to get wrong), look free, eased, no head-bob (§2.6).
+  - ✅ **Done (v0.16).** **Walked spiral staircase** instead of the fade (Q13) — an enclosed stair tower with an animated climb; position scripted (no collision to get wrong), look free, eased, no head-bob (§2.6). _(v0.22: replaced by the lift.)_
+  - **The lift's possible next steps (v0.22).** Let it be *summoned* — waiting where you last left it, coming when you press a call button — if a little friction would be welcome; more to see on the way (a glimpse of each floor's name on the shaft); more specimens in the entrance hall (a mammoth, a pterosaur hung from the glass roof).
   - **Positional audio** — a fountain in the atrium, murmurs near shelves (§6.6, "optional later").
   - Optional **bookmarks/favorites** if visitors want persistence (revisit Q8 — currently stateless).
 - **More floors / themed sets.** ✅ **Exercised (v0.15)** — added a third floor (_The Lantern Gallery_: Plains Nations, Ancient India, Viking Scandinavia, the Islamic Golden Age, Polynesia, 19th-c. America) through this seam. Appending further floors to `FLOORS` with their own cultures + art stays cheap (e.g. a floor of modern movements, or of mythologies); the tower remains finite (§2.6).
@@ -673,7 +685,7 @@ A walk-through after v0.16 found the rooms looking less finished than the new ha
 
 - **Q13 — Staircase fidelity:** ✅ **Resolved (Phase 3) — stylized transition scene**, then **revisited (v0.16) — an animated walk up an enclosed spiral stair tower** (§2.6). The climb is scripted (no camera collision on the spiral) with free mouse-look layered on, eased, no head-bob — keeping the motion-comfort risk (§12) in check.
 - **Q16 — Hallways:** ✅ **Resolved (v0.16)** — every doorway opens onto a 25 m Z-shaped corridor, walked with **no fade**; the frame hands over to the far room at the middle of the jog, where neither end is visible (§2.7). Each hallway hangs one natural-history category (36 categories, none repeated; one category per hallway, specimens random per visit), shown as wall plates + display cases (§9.1). Sources: Wikimedia Commons plates + Smithsonian specimens.
-- **Q14 — Floor identity:** ✅ **Addressed (Phase 3) — minimal.** The HUD shows the floor title (e.g., "Ground Floor" / "Upper Gallery") and room name; atrium doorways are signed with the culture beyond and color-cued; the staircase reads "Ascend ↑" / "Descend ↓". A glimpse up/down the shaft could elaborate this later.
+- **Q14 — Floor identity:** ✅ **Addressed (Phase 3) — minimal.** The HUD shows the floor title (e.g., "Ground Floor" / "Upper Gallery") and room name; atrium doorways are signed with the culture beyond and color-cued; the staircase reads "Ascend ↑" / "Descend ↓". _(v0.22: the lift's console lists every floor by name, and a ride shows the floors passing.)_
 - **Q15 — Tower bounds:** ✅ **Resolved — finite** (ground + N authored floors; staircase terminates top and bottom; no procedural floors for now).
 
 ---
@@ -697,6 +709,8 @@ A walk-through after v0.16 found the rooms looking less finished than the new ha
 ---
 
 ## 13. Changelog
+
+- **v0.22 (2026-12-08):** **An entrance hall, sunlit atria, and a lift instead of the stair** (§2.6, §3.2, §3.3). **Entrance hall (§3.3):** a visit now starts at the street doors of a neo-classical nave — white marble, a glass roof, fluted colonnades, round-headed windows with the sun slanting through, a runner down the aisle to a great arch inscribed THE LIBRARY OF BABEL, and a coffered, domed rotunda — with a **Diplodocus** and a **Tyrannosaurus rex** on plinths either side of the aisle, built procedurally from bone shapes (`scene/entrance/skeleton.ts`) on iron armatures, casting shadows (the Library's first shadow-casting light), with label lecterns and hover names; a welcome panel by the doors. It is the lift's lowest stop (level −1, 14 m below the ground floor); `Museum.entrance`, room kind `"entrance"`. **The lift (§2.6):** the spiral stair tower is gone; every atrium (and the rotunda) has a round platform in a well — inlaid compass star, brass railing open at two sides, a console of floor buttons — that rides one shaft through the building: gates shut, ceiling hatches part, every stop it passes is drawn, light and fog are shared out between the stops by the platform's height, and the store re-bases invisibly on arrival (`geometry/lift.ts`, `scene/lift/`, `navigation/rideState.ts`; exits of kind `lift` from every stop to every other). It has no position of its own between rides — it's always on the visitor's floor, however they got there (the lift, R, or the service passage's lever). A hum while it moves, a chime on arrival. **Sunlit atria (§3.2):** 7 m tall, cream plaster and white marble, pilasters and an entablature, a half-round thermal window over every door, one shared sun (a directional light, and shafts of light through the windows facing it — `scene/sun.tsx`), a much lighter palette, pale clear air that blends back to the galleries' fog down each hallway (`scene/Atmosphere.tsx`, replacing `PassageAtmosphere`); the top floor's lift shaft ends in a glass lantern. Verified: type-check, lint, **131 tests** (lift stops stacked with slabs between and the hall's roof under the ground floor, smooth rides, hatches per ride, platform in its well; every stop reaching every other, no entrance without a ground floor; walking onto the platform only through its openings, the console solid; the hall walkable from its doors to the lift, round the plinths, columns and walls; the spawn at its doors; both skeletons life-size and standing on their plinths), and in the browser: the hall and its shadows, both skeletons and their hover names, the rotunda and its inscription, the console's rows answering the reticle, rides entrance → Ground Floor (through the oculus) and Ground Floor → Lantern Gallery (past the Upper Gallery) and back down to the hall, each arriving at the same spot on the platform, the skylight, and the fog from an atrium into a hallway.
 
 - **v0.21 (2026-12-07):** **The way to the boiler room grows long and twists, and a lever moves its doors** (§2.8). **Longer:** after the stair, a 53 m corridor and a 12 m approach (≈86 m door to room middle, was 37), sparse bulbs, the corridor papers moved to the approach just before the room, and the boiler's sound gathering slowly the whole way. **The twist:** the long corridor's square section turns a full revolution along its middle 46 m (eased), as real geometry — faces, pipes, bulbs and their pools all follow it — and walking it, `PassageWarp` turns the whole drawn world about the corridor's axis so the floor underfoot stays level while the corridor ahead corkscrews away (the camera never tilts; collision and hand-overs unchanged). **The lever:** a DIVERTER lever by the boiler; pulling it clanks and groans (`AudioEngine.rumble`), shakes the view (skipped with reduced motion), shows "Something moved." and moves both doors to two other room-to-room hallways on different floors, re-basing the visitor invisibly into their side's new room (`nextPassageRoute`, `passageRebase`, `movePassage`, `passageRebasePose`). The route is session state; the texture budget now keeps the boiler room's objects on every floor. Verified: type-check, lint, **126 tests** (twist ends/smoothness/monotonic, no plain wall inside the twist, brick seams, walkable end to end on both sides, papers near the room, re-base round trip, route choice — other hallways, different floors, never an atrium's — and re-base onto the same side), and in the browser: the twisted corridor (the floor under the visitor checked level in the turned world), its pools of light on the twisted floor, the papers on the approach, the lever found by the reticle, the shake and notice, two pulls moving the doors (Mesoamerica → Greece on the Ground Floor and Polynesia → America on the Lantern Gallery), the hand-over to the new far side, and climbing out into the new hallway past its STAFF ONLY door.
 

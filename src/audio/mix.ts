@@ -4,10 +4,10 @@ import { profileForRoom } from "./profiles";
 import { ROOM_DOOR_T, STAIR_FOOT_T } from "../geometry/passage";
 
 /** The house playlist's key — one voice, shared by every place that plays it,
- *  so it carries on unbroken from hallway to atrium to stair (§6.6). */
+ *  so it carries on unbroken from hallway to atrium to lift (§6.6). */
 export const HOUSE_KEY = "house";
 
-const bedKey = (room: Room) => (room.kind === "atrium" ? "atrium" : (room.culture ?? room.id));
+const bedKey = (room: Room) => (room.kind === "themed" ? (room.culture ?? room.id) : "atrium");
 
 /** A room's sound: its own playlist (soundtrack or curated, §8.6–8.7), else the
  *  house music, else its generated bed. */

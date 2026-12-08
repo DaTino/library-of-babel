@@ -117,10 +117,25 @@ export const CULTURE_THEMES: Record<CultureId, RoomTheme> = {
   },
 };
 
-/** Neutral, legible atrium bed (§3.2) — the wayfinding anchor. */
+/** The atria (§3.2) — the wayfinding anchor: pale stone and marble, lit by sun
+ *  through their clerestory windows (v0.22). */
 export const ATRIUM_THEME: RoomTheme = {
-  palette: ["#3c3c46", "#4a4a54", "#cdb37a"],
-  keyLight: { color: "#fff6e6", intensity: 1.5 },
-  ambientLight: { color: "#9a9aa6", intensity: 0.85 },
-  materials: { floor: "#77726a", wall: "#8f897d", floorStyle: "marble", wallStyle: "ashlar" },
+  palette: ["#f1ece2", "#f4efe6", "#c9a95c"],
+  keyLight: { color: "#fff3df", intensity: 1.5 },
+  ambientLight: { color: "#d8cdb6", intensity: 0.95 },
+  materials: {
+    floor: "#e4ded2",
+    wall: "#efe9dd",
+    trim: "#d9cdb0",
+    floorStyle: "marble",
+    wallStyle: "plaster",
+  },
+};
+
+/** The entrance hall (§3.3): white marble, sunlight from a glass roof. */
+export const ENTRANCE_THEME: RoomTheme = {
+  palette: ["#f4f1ea", "#f7f4ee", "#c9a95c"],
+  keyLight: { color: "#fff4e0", intensity: 1.6 },
+  ambientLight: { color: "#d9d2c2", intensity: 1.2 },
+  materials: { floor: "#ebe7df", wall: "#f3efe7", trim: "#e2dccd" },
 };

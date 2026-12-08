@@ -6,7 +6,7 @@ import { useMuseumStore } from "../state/store";
 /** 2D heads-up layer over the canvas (§7): where you are (room, or the hallway
  *  you're walking), floor, reticle + hover label, enter prompt, and the Sources
  *  button. Wayfinding stays minimal (§7.4): R returns to the floor's atrium, C
- *  opens Sources; in the stair tower's doorway a hint says which way is which. */
+ *  opens Sources; on the lift's platform a hint says how to ride it. */
 export function Hud({
   room,
   rooms,
@@ -28,8 +28,8 @@ export function Hud({
   const audioEnabled = useMuseumStore((s) => s.audioEnabled);
   const nowPlaying = useMuseumStore((s) => s.nowPlaying);
   const hallwayId = useMuseumStore((s) => s.hallway?.id ?? null);
-  const climb = useMuseumStore((s) => s.climb);
-  const stairPrompt = useMuseumStore((s) => s.stairPrompt);
+  const ride = useMuseumStore((s) => s.ride);
+  const onLift = useMuseumStore((s) => s.onLift);
   const below = useMuseumStore((s) => s.passage);
   const notice = useMuseumStore((s) => s.notice);
 
@@ -40,8 +40,10 @@ export function Hud({
         return;
       }
       const st = useMuseumStore.getState();
-      if (st.overlay !== "none" || st.isTraveling || st.climb) return;
-      if (e.code === "KeyR") requestTravel(`${room.id.split(":")[0]}:atrium`);
+      if (st.overlay !== "none" || st.isTraveling || st.ride) return;
+      // R returns to this floor's atrium; the entrance hall has none (§3.3).
+      if (e.code === "KeyR" && room.kind !== "entrance")
+        requestTravel(`${room.id.split(":")[0]}:atrium`);
       if (e.code === "KeyC") {
         openCredits();
         document.exitPointerLock();
@@ -49,24 +51,22 @@ export function Hud({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [requestTravel, openCredits, room.id]);
+  }, [requestTravel, openCredits, room.id, room.kind]);
 
   const overlayOpen = overlay !== "none";
   const hallway = hallwayId ? hallways.get(hallwayId) : undefined;
   const between = hallway?.ends.map((e) => roomDisplayName(e.roomId)).join(" and ");
-  const climbingTo = climb ? rooms.get(climb.toRoomId) : undefined;
+  const ridingTo = ride ? rooms.get(ride.toRoomId) : undefined;
 
-  const title = climbingTo
-    ? climb?.dir === 1
-      ? "Ascending the stair"
-      : "Descending the stair"
+  const title = ridingTo
+    ? "The Lift"
     : below
       ? below.room
         ? "The Boiler Room"
         : "Service Passage"
       : (hallway?.title ?? room.title);
-  const sub = climbingTo
-    ? `toward ${climbingTo.title}`
+  const sub = ridingTo
+    ? `${ride!.to > ride!.from ? "Rising to" : "Going down to"} ${ridingTo.title.replace(/^The /, "the ")}`
     : below
       ? // No floor down here (§2.8) — it isn't on any plan of the Library.
         below.room
@@ -82,8 +82,13 @@ export function Hud({
         <h1>{title}</h1>
         <p className="hud__sub">{sub}</p>
         <p className="hud__hint">
-          <b>WASD</b> move · <b>mouse</b> look · <b>click</b> exhibits · <b>R</b> atrium · <b>C</b>{" "}
-          sources · <b>M</b> mute · <b>Esc</b> back
+          <b>WASD</b> move · <b>mouse</b> look · <b>click</b> exhibits ·{" "}
+          {room.kind !== "entrance" && (
+            <>
+              <b>R</b> atrium ·{" "}
+            </>
+          )}
+          <b>C</b> sources · <b>M</b> mute · <b>Esc</b> back
         </p>
       </div>
 
@@ -124,23 +129,9 @@ export function Hud({
         </p>
       )}
 
-      {isLocked && !overlayOpen && !climb && stairPrompt && (
-        <div className="stair-hint" aria-hidden="true">
-          {stairPrompt === "both" && (
-            <>
-              Step into the doorway, then turn <b>left ↑ to ascend</b> or <b>right ↓ to descend</b>
-            </>
-          )}
-          {stairPrompt === "up" && (
-            <>
-              Step into the doorway to <b>ascend ↑</b>
-            </>
-          )}
-          {stairPrompt === "down" && (
-            <>
-              Step into the doorway to <b>descend ↓</b>
-            </>
-          )}
+      {isLocked && !overlayOpen && !ride && onLift && (
+        <div className="lift-hint" aria-hidden="true">
+          Look at the console and <b>click a floor</b> to ride the lift
         </div>
       )}
 

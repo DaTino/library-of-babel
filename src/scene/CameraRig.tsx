@@ -6,7 +6,7 @@ import { useMuseumStore } from "../state/store";
 import { entryTransform } from "../navigation/entry";
 import { doorFrame, swapPose } from "../geometry/hallway";
 import { passageRebasePose, passageSwapPose } from "../geometry/passage";
-import { climbState } from "../navigation/climbState";
+import { rideState } from "../navigation/rideState";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -16,7 +16,7 @@ const UP = new Vector3(0, 1, 0);
  * the new room and the old pose (or vice versa):
  *  - hallway: the visitor crossed a hallway's midpoint — re-express their pose
  *    in the new room's frame (§2.7). Nothing on screen changes.
- *  - stairs: a climb finished — shift down/up one floor to re-base (§2.6).
+ *  - lift: a ride finished — shift by the distance ridden to re-base (§2.6).
  *  - spawn / fade: stand just inside the doorway we came from, facing center.
  * PointerLockControls reads the camera quaternion on the next mouse move, so
  * look continues smoothly.
@@ -28,9 +28,13 @@ export function CameraRig({ room }: { room: Room }) {
     const { arrival, entryFromRoomId } = useMuseumStore.getState();
     if (arrival.kind === "settled") return;
     useMuseumStore.setState({ arrival: { kind: "settled" } });
-    // Whatever brought us here, any climb light crossfade is over — reset it in
-    // this same commit so the new room's lights come up exactly as before.
-    climbState.light = 0;
+    // Whatever brought us here, any ride is over — reset the platform and the
+    // light shares in this same commit, so the stop arrived at is drawn and lit
+    // exactly as it was a frame ago, in its own coordinates.
+    rideState.y = 0;
+    rideState.gate = 0;
+    rideState.hatch = 0;
+    rideState.weights.clear();
 
     if (arrival.kind === "hallway") {
       const p = swapPose(
@@ -62,7 +66,7 @@ export function CameraRig({ room }: { room: Room }) {
       return;
     }
 
-    if (arrival.kind === "stairs") {
+    if (arrival.kind === "lift") {
       camera.position.y += arrival.dy;
       return;
     }

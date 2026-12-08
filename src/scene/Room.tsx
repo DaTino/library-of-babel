@@ -15,7 +15,7 @@ export function Room({ room, floorTitle }: { room: RoomModel; floorTitle: string
     : undefined;
   return (
     <group>
-      <RoomLighting theme={room.theme} />
+      <RoomLighting theme={room.theme} level={room.floorLevel} />
       <HexShell room={room} />
 
       {room.artWalls.map((wall) => (

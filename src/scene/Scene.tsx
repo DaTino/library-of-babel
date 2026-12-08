@@ -4,7 +4,7 @@ import type { Hallway, Passage, Room as RoomModel } from "../model/types";
 import { hallwayEndIndex } from "../model/deriveMuseum";
 import { passageFromRoom, passageSideOf } from "../model/passage";
 import { doorFrame } from "../geometry/hallway";
-import { FLOOR_TO_FLOOR } from "../geometry/stairs";
+import { stopHeight } from "../geometry/lift";
 import { activeWalkArea, roomWalkArea } from "../navigation/walkable";
 import { useMuseumStore } from "../state/store";
 import { Room } from "./Room";
@@ -12,10 +12,11 @@ import { Atrium } from "./Atrium";
 import { CameraRig } from "./CameraRig";
 import { NavTriggers } from "./NavTriggers";
 import { Interaction } from "./Interaction";
-import { StairClimb } from "./StairClimb";
-import { StairTower } from "./props/StairTower";
+import { Lift } from "./lift/Lift";
+import { LiftRide } from "./lift/LiftRide";
+import { EntranceHall } from "./entrance/EntranceHall";
+import { Atmosphere } from "./Atmosphere";
 import { HallwayView } from "./hallway/HallwayView";
-import { PassageAtmosphere } from "./passage/PassageAtmosphere";
 import { PassageWarp } from "./passage/PassageWarp";
 
 /**
@@ -24,9 +25,11 @@ import { PassageWarp } from "./passage/PassageWarp";
  * coordinate space. Hallways are keyed by id, so the one being walked survives
  * the hand-over to the far room and just re-anchors to that room's doorway.
  *
- * Atria add the stair tower (§2.6). During a climb, the destination atrium is
- * drawn too, stacked one floor up or down — the tower is real, Euclidean
- * geometry, so both floors genuinely coexist until the re-base at the top.
+ * The atria and the entrance hall are the lift's stops (§2.6, §3.3). Its
+ * platform is drawn wherever the visitor is; during a ride every stop it passes
+ * is drawn too, stacked at its height in the shaft — the shaft is real,
+ * Euclidean geometry, so the stops genuinely coexist until the re-base on
+ * arrival.
  *
  * Two hallways hold the doors of the service passage (§2.8); it's drawn off the
  * door in the frame of the room it's walked from, and hands over at the middle
@@ -40,20 +43,30 @@ export function Scene({
   rooms,
   hallways,
   passage,
-  topLevel,
+  stops,
   floorTitles,
 }: {
   room: RoomModel;
   rooms: Map<string, RoomModel>;
   hallways: Map<string, Hallway>;
   passage?: Passage;
-  topLevel: number;
+  /** The lift's stops, bottom to top. */
+  stops: RoomModel[];
   floorTitles: Map<number, string>;
 }) {
-  const climb = useMuseumStore((s) => s.climb);
+  const ride = useMuseumStore((s) => s.ride);
   const world = useRef<Group>(null);
-  const dest = climb ? rooms.get(climb.toRoomId) : undefined;
   const titleOf = (r: RoomModel) => floorTitles.get(r.floorLevel) ?? `Floor ${r.floorLevel + 1}`;
+  const isStop = room.kind === "atrium" || room.kind === "entrance";
+  // Every other stop the ride passes, or arrives at.
+  const passing = ride
+    ? stops.filter(
+        (s) =>
+          s.id !== room.id &&
+          s.floorLevel >= Math.min(ride.from, ride.to) &&
+          s.floorLevel <= Math.max(ride.from, ride.to),
+      )
+    : [];
   const passageHere = useMemo(
     () => passageFromRoom(passage, hallways, room.id)?.here,
     [passage, hallways, room.id],
@@ -71,32 +84,48 @@ export function Scene({
     <>
       {/* Everything drawn, in one group the service passage can turn (§2.8). */}
       <group ref={world} matrixAutoUpdate={false}>
-        {room.kind === "atrium" ? (
-          <Atrium key={room.id} room={room} rooms={rooms} floorTitle={titleOf(room)} />
+        {isStop ? (
+          <Stop key={room.id} room={room} rooms={rooms} stops={stops} titleOf={titleOf} />
         ) : (
           <Room key={room.id} room={room} floorTitle={titleOf(room)} />
         )}
         <RoomHallways room={room} hallways={hallways} passage={passage} />
-        {room.kind === "atrium" && (
-          <StairTower atrium={room} topLevel={topLevel} floorTitles={floorTitles} />
-        )}
+        {isStop && <Lift here={room} stops={stops} />}
 
-        {climb && dest && (
-          <group position-y={climb.dir * FLOOR_TO_FLOOR}>
-            <Atrium room={dest} rooms={rooms} floorTitle={titleOf(dest)} role="destination" />
-            <RoomHallways room={dest} hallways={hallways} passage={passage} />
+        {passing.map((s) => (
+          <group key={s.id} position-y={stopHeight(s.floorLevel) - stopHeight(room.floorLevel)}>
+            <Stop room={s} rooms={rooms} stops={stops} titleOf={titleOf} />
+            <RoomHallways room={s} hallways={hallways} passage={passage} />
           </group>
-        )}
+        ))}
       </group>
 
       <PassageWarp world={world} hallDoor={passageHere ? doorFrame(passageHere.wall) : null} />
       <CameraRig room={room} />
       <NavTriggers room={room} hallways={hallways} passage={passage} />
-      <StairClimb room={room} />
-      <PassageAtmosphere />
+      <LiftRide room={room} stops={stops} />
+      <Atmosphere room={room} rooms={rooms} />
       <Interaction />
     </>
   );
+}
+
+/** One of the lift's stops: an atrium, or the entrance hall. */
+function Stop({
+  room,
+  rooms,
+  stops,
+  titleOf,
+}: {
+  room: RoomModel;
+  rooms: Map<string, RoomModel>;
+  stops: RoomModel[];
+  titleOf: (r: RoomModel) => string;
+}) {
+  const i = stops.findIndex((s) => s.id === room.id);
+  const lift = { below: i > 0, above: i >= 0 && i < stops.length - 1 ? stops[i + 1].floorLevel : null };
+  if (room.kind === "entrance") return <EntranceHall room={room} lift={lift} />;
+  return <Atrium room={room} rooms={rooms} floorTitle={titleOf(room)} lift={lift} />;
 }
 
 /** The hallways opening off a room's doorways, each anchored at its doorway. */

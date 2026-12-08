@@ -89,20 +89,28 @@ export const CULTURE_INTROS: Record<CultureId, Introduction> = {
 export const FLOOR_INTROS: Record<string, Introduction> = {
   "floor-1": {
     dates: "The tower's foundation",
-    text: "The first of the library's hexagons. Six hallways, each a small cabinet of natural history, lead from here to six worlds, from the Nile to Tudor England. The stair at the centre climbs to the galleries above.",
+    text: "The first of the library's hexagons. Six hallways, each a small cabinet of natural history, lead from here to six worlds, from the Nile to Tudor England. The lift at the centre rises to the galleries above and goes down to the entrance hall.",
   },
   "floor-2": {
     dates: "The middle of the tower",
-    text: "Six more worlds open from this hexagon, from the first cities of Mesopotamia to Edo Japan. The stair at the centre descends to the ground floor and climbs to the Lantern Gallery.",
+    text: "Six more worlds open from this hexagon, from the first cities of Mesopotamia to Edo Japan. The lift at the centre goes down to the ground floor and up to the Lantern Gallery.",
   },
   "floor-3": {
     dates: "The top of the tower",
-    text: "The highest hexagon. Its hallways lead from the Great Plains to Polynesia. The stair at the centre goes down only — there is nothing above but the dark.",
+    text: "The highest hexagon. Its hallways lead from the Great Plains to Polynesia. The lift at the centre goes down only; above it there is nothing but a glass lantern and the sky.",
   },
 };
 
 /** A fallback for floors added to layout.ts without authored text. */
 export const DEFAULT_FLOOR_INTRO: Introduction = {
   dates: "A hexagon of the library",
-  text: "Six hallways lead from here to six rooms of the library. The stair at the centre joins it to the floors above and below.",
+  text: "Six hallways lead from here to six rooms of the library. The lift at the centre joins it to the floors above and below.",
+};
+
+/** The welcome panel by the entrance hall's doors (§3.3). */
+export const ENTRANCE_INTRO = {
+  heading: "Welcome",
+  title: "The Library of Babel",
+  dates: "Entrance Hall",
+  text: "Borges imagined a library of endless hexagonal galleries. This one is finite: a tower of three floors, eighteen rooms of art and old books from around the world, and natural-history cabinets in the hallways between them. Walk past the skeletons to the rotunda, step onto the lift and choose a floor.",
 };
