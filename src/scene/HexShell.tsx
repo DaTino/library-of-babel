@@ -3,7 +3,6 @@ import {
   CircleGeometry,
   DoubleSide,
   Path,
-  PlaneGeometry,
   Shape,
   ShapeGeometry,
   type BufferGeometry,
@@ -12,7 +11,7 @@ import {
 import type { Room } from "../model/types";
 import { HEX_RADIUS, WALL_HEIGHT, wallTransform, type WallTransform } from "../geometry/hexagon";
 import { DOOR_HEIGHT, DOOR_WIDTH } from "../geometry/hallway";
-import { TOWER_INNER_RADIUS } from "../geometry/stairs";
+import { WELL_RADIUS } from "../geometry/lift";
 import { floorTexture, isFloorStyle, isWallStyle, wallTexture } from "./surfaces";
 import { shade } from "./color";
 
@@ -20,13 +19,28 @@ const SKIRTING_H = 0.18;
 const CROWN_H = 0.16;
 const ARCHITRAVE = 0.13;
 
+/** A half-round "thermal" window high in a wall (§3.2): its sill height and
+ *  radius, centred on the wall. */
+export interface WallWindow {
+  sill: number;
+  radius: number;
+}
+
 /** The reusable hexagon shell (§6.1): floor, ceiling, and 6 walls, dressed in the
  *  room's surface styles (§6.4) — a drawn floor and wall finish, real skirting
  *  boards, a cornice, and a moulded frame around every doorway. Walls that carry
  *  a doorway are drawn as a frame with a central opening; themed rooms get 3, the
- *  atrium 6 (§3.2). The atrium's floor and ceiling are pierced by the stair tower
- *  (§2.6), so the climb runs through them. */
-export function HexShell({ room }: { room: Room }) {
+ *  atrium 6 (§3.2). The atrium is taller, with a window over every door, and its
+ *  floor and ceiling are pierced by the lift's shaft (§2.6). */
+export function HexShell({
+  room,
+  height = WALL_HEIGHT,
+  clerestory,
+}: {
+  room: Room;
+  height?: number;
+  clerestory?: WallWindow;
+}) {
   const theme = room.theme;
   const floorColor = theme.materials.floor ?? theme.palette[1] ?? "#888888";
   const wallColor = theme.materials.wall ?? theme.palette[2] ?? "#cccccc";
@@ -64,7 +78,7 @@ export function HexShell({ room }: { room: Room }) {
         else shape.lineTo(...p);
       }
       const hole = new Path();
-      hole.absarc(0, 0, TOWER_INNER_RADIUS + 0.05, 0, Math.PI * 2, true);
+      hole.absarc(0, 0, WELL_RADIUS, 0, Math.PI * 2, true);
       shape.holes.push(hole);
       g = new ShapeGeometry(shape, 48);
     }
@@ -82,7 +96,7 @@ export function HexShell({ room }: { room: Room }) {
           side={DoubleSide}
         />
       </mesh>
-      <mesh geometry={slab} rotation-x={Math.PI / 2} position={[0, WALL_HEIGHT, 0]}>
+      <mesh geometry={slab} rotation-x={Math.PI / 2} position={[0, height, 0]}>
         <meshStandardMaterial color={ceilColor} roughness={1} side={DoubleSide} />
       </mesh>
 
@@ -91,8 +105,15 @@ export function HexShell({ room }: { room: Room }) {
         const door = exitSet.has(i);
         return (
           <group key={i} position={[t.position[0], 0, t.position[2]]} rotation-y={t.rotationY}>
-            <WallFace t={t} door={door} color={wallColor} map={wallMap} />
-            <WallTrim t={t} door={door} color={trimColor} />
+            <WallFace
+              t={t}
+              door={door}
+              height={height}
+              window={clerestory}
+              color={wallColor}
+              map={wallMap}
+            />
+            <WallTrim t={t} door={door} height={height} color={trimColor} />
           </group>
         );
       })}
@@ -109,53 +130,81 @@ function metresUV(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
-/** A rectangle of wall (wall-local metres) whose UVs pick out the same part of
- *  the whole-wall texture, so a doorway frame doesn't squash the pattern. */
-function wallPiece(x0: number, x1: number, y0: number, y1: number, wallWidth: number) {
-  const g = new PlaneGeometry(x1 - x0, y1 - y0);
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) {
-    const x = x0 + uv.getX(i) * (x1 - x0);
-    const y = y0 + uv.getY(i) * (y1 - y0);
-    uv.setXY(i, (x + wallWidth / 2) / wallWidth, y / WALL_HEIGHT);
+/** One wall's face (wall-local metres, origin at the foot of its midpoint): the
+ *  doorway notched out of its foot, the window cut through it, and UVs that
+ *  span the whole-wall texture so neither squashes the pattern. */
+function wallGeometry(
+  W: number,
+  H: number,
+  door: boolean,
+  win: WallWindow | undefined,
+): BufferGeometry {
+  const shape = new Shape();
+  shape.moveTo(-W / 2, 0);
+  if (door) {
+    shape.lineTo(-DOOR_WIDTH / 2, 0);
+    shape.lineTo(-DOOR_WIDTH / 2, DOOR_HEIGHT);
+    shape.lineTo(DOOR_WIDTH / 2, DOOR_HEIGHT);
+    shape.lineTo(DOOR_WIDTH / 2, 0);
   }
-  return { geo: g, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  shape.lineTo(W / 2, 0);
+  shape.lineTo(W / 2, H);
+  shape.lineTo(-W / 2, H);
+  shape.lineTo(-W / 2, 0);
+  if (win) {
+    const hole = new Path();
+    hole.moveTo(win.radius, win.sill);
+    hole.absarc(0, win.sill, win.radius, 0, Math.PI, false);
+    hole.lineTo(win.radius, win.sill);
+    shape.holes.push(hole);
+  }
+  const g = new ShapeGeometry(shape, 24);
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + W / 2) / W, pos.getY(i) / H);
+  uv.needsUpdate = true;
+  return g;
 }
 
 function WallFace({
   t,
   door,
+  height,
+  window: win,
   color,
   map,
 }: {
   t: WallTransform;
   door: boolean;
+  height: number;
+  window?: WallWindow;
   color: string;
   map: Texture;
 }) {
-  const pieces = useMemo(() => {
-    const W = t.width;
-    if (!door) return [wallPiece(-W / 2, W / 2, 0, WALL_HEIGHT, W)];
-    return [
-      wallPiece(-W / 2, -DOOR_WIDTH / 2, 0, WALL_HEIGHT, W),
-      wallPiece(DOOR_WIDTH / 2, W / 2, 0, WALL_HEIGHT, W),
-      wallPiece(-DOOR_WIDTH / 2, DOOR_WIDTH / 2, DOOR_HEIGHT, WALL_HEIGHT, W),
-    ];
-  }, [t.width, door]);
-  useEffect(() => () => pieces.forEach((p) => p.geo.dispose()), [pieces]);
+  const geo = useMemo(
+    () => wallGeometry(t.width, height, door, win),
+    [t.width, height, door, win],
+  );
+  useEffect(() => () => geo.dispose(), [geo]);
   return (
-    <>
-      {pieces.map((p, i) => (
-        <mesh key={i} geometry={p.geo} position={[p.x, p.y, 0]}>
-          <meshStandardMaterial map={map} color={color} roughness={0.95} side={DoubleSide} />
-        </mesh>
-      ))}
-    </>
+    <mesh geometry={geo}>
+      <meshStandardMaterial map={map} color={color} roughness={0.95} side={DoubleSide} />
+    </mesh>
   );
 }
 
 /** Skirting board, cornice, and (on doorway walls) a moulded door frame. */
-function WallTrim({ t, door, color }: { t: WallTransform; door: boolean; color: string }) {
+function WallTrim({
+  t,
+  door,
+  height,
+  color,
+}: {
+  t: WallTransform;
+  door: boolean;
+  height: number;
+  color: string;
+}) {
   const W = t.width;
   const runs: [number, number][] = door
     ? [
@@ -172,11 +221,11 @@ function WallTrim({ t, door, color }: { t: WallTransform; door: boolean; color: 
           {mat}
         </mesh>
       ))}
-      <mesh position={[0, WALL_HEIGHT - CROWN_H / 2, 0.035]}>
+      <mesh position={[0, height - CROWN_H / 2, 0.035]}>
         <boxGeometry args={[W, CROWN_H, 0.07]} />
         {mat}
       </mesh>
-      <mesh position={[0, WALL_HEIGHT - CROWN_H - 0.03, 0.02]}>
+      <mesh position={[0, height - CROWN_H - 0.03, 0.02]}>
         <boxGeometry args={[W, 0.05, 0.04]} />
         {mat}
       </mesh>

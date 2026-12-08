@@ -85,7 +85,7 @@ export function CreditsPanel({
           ))}
           {house.length > 0 && (
             <li className="credits__group">
-              House music — the hallways, the atria and the stair
+              House music — the entrance hall, the hallways, the atria and the lift
               {roomMusic.length === 0 ? ", and this room" : ""}
             </li>
           )}

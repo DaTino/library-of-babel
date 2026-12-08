@@ -1,4 +1,4 @@
-import type { CultureId } from "../model/types";
+import type { CultureId, RoomKind } from "../model/types";
 
 /**
  * Per-culture ambient audio profile (§6.6). Beds are generated procedurally (a
@@ -223,7 +223,9 @@ export const AUDIO_PROFILES: Record<CultureId | "atrium", AudioProfile> = {
   },
 };
 
-export function profileForRoom(kind: "atrium" | "themed", culture?: CultureId): AudioProfile {
+/** A room's generated bed: its culture's, or for the atria and the entrance hall
+ *  (§3.3) the shared atrium bed. */
+export function profileForRoom(kind: RoomKind, culture?: CultureId): AudioProfile {
   if (kind === "themed" && culture) return AUDIO_PROFILES[culture];
   return AUDIO_PROFILES.atrium;
 }

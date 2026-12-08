@@ -12,7 +12,7 @@ const SPEED = 3.2; // m/s
 /** Desktop first-person controller: pointer-lock mouse-look + WASD (§5, Q1).
  *  Movement is clamped to the current room's walkable area — its floor, its
  *  doorways and the hallways beyond them (§2.7). Mouse-look stays live during a
- *  stair climb, whose position is scripted (§2.6). */
+ *  lift ride, whose height is scripted (§2.6). */
 export function PlayerControls() {
   const camera = useThree((s) => s.camera);
   const keys = useKeyboard();
@@ -22,10 +22,10 @@ export function PlayerControls() {
   );
 
   useFrame((_, delta) => {
-    // Locked while an overlay is open, mid-fade, mid-climb, or while a room
+    // Locked while an overlay is open, mid-fade, mid-ride, or while a room
     // change is waiting to be applied (§6.5 / §2.4 / §2.6 / §2.7).
     const nav = useMuseumStore.getState();
-    if (nav.overlay !== "none" || nav.isTraveling || nav.climb || nav.arrival.kind !== "settled")
+    if (nav.overlay !== "none" || nav.isTraveling || nav.ride || nav.arrival.kind !== "settled")
       return;
     const { forward, back, left, right } = keys.current;
 

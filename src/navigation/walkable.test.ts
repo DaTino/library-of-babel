@@ -12,7 +12,16 @@ import {
   toWorld,
   type Local,
 } from "../geometry/hallway";
-import { TOWER_RADIUS, doorAngle } from "../geometry/stairs";
+import { CONSOLE, GAP_ANGLES, RAIL_RADIUS, onPlatform } from "../geometry/lift";
+import {
+  COLUMN_X,
+  COLUMN_ZS,
+  NAVE,
+  PLINTHS,
+  SAUROPOD_PLINTH,
+  SPAWN,
+  TREX_PLINTH,
+} from "../geometry/entrance";
 import { clampToWalkArea, isWalkable, roomWalkArea } from "./walkable";
 
 const rooms = roomsById(museum);
@@ -85,15 +94,43 @@ describe("walkable area (§2.7)", () => {
     expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(MAX_WALK_RADIUS + 1e-3);
   });
 
-  it("walls off the atrium's stair tower except its doorway", () => {
+  it("lets you onto the lift's platform only through its railing's openings", () => {
     const area = roomWalkArea(atrium);
-    expect(isWalkable(area, 0, 0)).toBe(false);
-    expect(isWalkable(area, 0, 4.2)).toBe(true);
-    const a = doorAngle(atrium.floorLevel);
-    const r = TOWER_RADIUS + 0.1;
-    expect(isWalkable(area, r * Math.cos(a), r * Math.sin(a))).toBe(true);
-    const b = a + Math.PI / 2;
-    expect(isWalkable(area, r * Math.cos(b), r * Math.sin(b))).toBe(false);
+    expect(isWalkable(area, 0, 0)).toBe(true); // the platform's middle
+    expect(onPlatform(0, 0)).toBe(true);
+    expect(isWalkable(area, 0, 4.2)).toBe(true); // the floor round it
+    for (const a of GAP_ANGLES) {
+      // walking straight out through an opening, every step is walkable
+      for (let r = 0; r <= 4.5; r += 0.1)
+        expect(isWalkable(area, r * Math.cos(a), r * Math.sin(a)), `r=${r}`).toBe(true);
+    }
+    // ...but not across the railing anywhere else
+    for (const a of [0.3, 1.0, Math.PI, Math.PI + 1.2, -0.4]) {
+      const r = RAIL_RADIUS;
+      expect(isWalkable(area, r * Math.cos(a), r * Math.sin(a))).toBe(false);
+    }
+    // and not into the console
+    expect(isWalkable(area, CONSOLE.x, CONSOLE.z)).toBe(false);
+  });
+
+  it("walks the entrance hall from its doors to the lift, round the plinths", () => {
+    const hall = rooms.get("entrance")!;
+    const area = roomWalkArea(hall);
+    expect(isWalkable(area, SPAWN.x, SPAWN.z)).toBe(true);
+    // straight down the aisle, through the arch, onto the platform
+    for (let z = SPAWN.z; z >= 0; z -= 0.25) expect(isWalkable(area, 0, z), `z=${z}`).toBe(true);
+    // the plinths, the columns and the walls are solid
+    for (const p of PLINTHS) expect(isWalkable(area, (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2)).toBe(false);
+    expect(isWalkable(area, COLUMN_X, COLUMN_ZS[3])).toBe(false);
+    expect(isWalkable(area, NAVE.x1 + 0.2, 30)).toBe(false);
+    expect(isWalkable(area, 0, NAVE.z1 + 0.2)).toBe(false);
+    // the side aisles behind the columns are open
+    expect(isWalkable(area, 10.8, 30)).toBe(true);
+    // walking into a plinth slides you along it
+    const p = clampToWalkArea(area, TREX_PLINTH.x0 + 0.3, 36, TREX_PLINTH.x0 - 0.6, 36);
+    expect(isWalkable(area, p.x, p.z)).toBe(true);
+    expect(p.x).toBeLessThan(TREX_PLINTH.x0);
+    expect(isWalkable(area, SAUROPOD_PLINTH.x1 + 0.5, 20)).toBe(true);
   });
 
   it("never lets two hallways off the same room overlap (in that room's frame)", () => {

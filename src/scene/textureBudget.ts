@@ -10,7 +10,7 @@ import type { Texture } from "three";
  * thus bounded to a single floor at a time.
  *
  * This is safe because floors only connect through the art-less atria (the
- * staircase links atrium↔atrium, §2.6): at the moment `floorLevel` changes, no
+ * lift links atrium↔atrium, §2.6): at the moment `floorLevel` changes, no
  * themed room — and so no art mesh — from the floor we're leaving is still mounted.
  */
 const tracked = new Map<string, Texture>();

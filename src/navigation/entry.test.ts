@@ -3,7 +3,8 @@ import { museum } from "../data/placeholder";
 import { roomsById } from "../model/deriveMuseum";
 import { entryTransform } from "./entry";
 import { EYE_HEIGHT, MAX_WALK_RADIUS, PLAYER_RADIUS } from "../geometry/hexagon";
-import { TOWER_RADIUS } from "../geometry/stairs";
+import { RAIL_RADIUS } from "../geometry/lift";
+import { SPAWN } from "../geometry/entrance";
 import { isWalkable, roomWalkArea } from "./walkable";
 
 const rooms = roomsById(museum);
@@ -14,10 +15,20 @@ describe("entryTransform", () => {
     expect(e.position[1]).toBeCloseTo(EYE_HEIGHT, 5);
   });
 
-  it("spawns on walkable floor, clear of the atrium's stair tower", () => {
+  it("starts a visit at the entrance hall's doors, looking down the nave", () => {
+    const hall = rooms.get("entrance")!;
+    const e = entryTransform(hall, null);
+    expect(e.position[0]).toBeCloseTo(SPAWN.x);
+    expect(e.position[2]).toBeCloseTo(SPAWN.z);
+    expect(isWalkable(roomWalkArea(hall), e.position[0], e.position[2])).toBe(true);
+    // facing −z: toward the rotunda and the lift
+    expect(-Math.cos(e.yaw)).toBeCloseTo(-1);
+  });
+
+  it("puts an atrium's default entry on walkable floor, off the lift", () => {
     const atrium = rooms.get("floor-1:atrium")!;
     const [x, , z] = entryTransform(atrium, null).position;
-    expect(Math.hypot(x, z)).toBeGreaterThan(TOWER_RADIUS + PLAYER_RADIUS);
+    expect(Math.hypot(x, z)).toBeGreaterThan(RAIL_RADIUS + PLAYER_RADIUS);
     expect(isWalkable(roomWalkArea(atrium), x, z)).toBe(true);
   });
 

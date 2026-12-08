@@ -693,7 +693,7 @@ body {
 }
 
 /* ---- Stair tower doorway hint (§2.6) ---- */
-.stair-hint {
+.lift-hint {
   position: fixed;
   left: 50%;
   bottom: 12%;
@@ -765,7 +765,7 @@ body {
   }
 }
 
-.stair-hint b {
+.lift-hint b {
   color: var(--fg);
   font-weight: 600;
 }

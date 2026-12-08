@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Artwork, BookRef } from "../model/types";
 import type { InteractKind } from "../interaction/types";
 import type { NowPlaying } from "../audio/AudioEngine";
+import { ENTRANCE_ID } from "../model/labels";
 
 /** Which 2D overlay is open over the canvas (§7). Movement locks while open. */
 export type OverlayKind = "none" | "art" | "reader" | "credits";
@@ -17,14 +18,14 @@ export interface Hovered {
  * camera when the room changes:
  *  - spawn / fade: stand just inside the doorway we came from (§2.4)
  *  - hallway: re-express the pose in the new room's frame (§2.7), seamlessly
- *  - stairs: re-base after a climb by shifting down/up one floor (§2.6)
+ *  - lift: re-base after a ride by shifting down/up by the distance ridden (§2.6)
  *  - settled: already applied (so a remount never applies it twice)
  */
 export type Arrival =
   | { kind: "spawn" }
   | { kind: "fade" }
   | { kind: "hallway"; fromWall: number; toWall: number }
-  | { kind: "stairs"; dy: number }
+  | { kind: "lift"; dy: number }
   | {
       kind: "passage";
       fromWall: number;
@@ -53,13 +54,12 @@ export interface HallwayPosition {
   t: number;
 }
 
-/** An in-progress walk up or down the spiral stair (§2.6). */
-export interface Climb {
+/** A ride on the lift (§2.6): from one stop to another, by level. */
+export interface Ride {
   toRoomId: string;
-  dir: 1 | -1;
+  from: number;
+  to: number;
 }
-
-export type StairPrompt = "up" | "down" | "both" | null;
 
 interface MuseumState {
   // --- Navigation (§2.2 / §2.4 / §2.7) ---
@@ -81,9 +81,9 @@ interface MuseumState {
   lastLever: number;
   /** A line shown briefly mid-screen ("Something moved."). */
   notice: { text: string; at: number } | null;
-  climb: Climb | null;
-  /** Shown while standing in the stair tower's doorway (§2.6). */
-  stairPrompt: StairPrompt;
+  ride: Ride | null;
+  /** Standing on the lift's platform (§2.6) — the HUD says how to ride. */
+  onLift: boolean;
 
   // --- Overlays (§7) ---
   overlay: OverlayKind;
@@ -120,11 +120,13 @@ interface MuseumState {
     route: [string, string],
     rebase: { toRoomId: string; fromWall: number; toWall: number } | null,
   ) => void;
-  /** Start walking the spiral stair to another floor's atrium (§2.6). */
-  startClimb: (toRoomId: string, dir: 1 | -1) => void;
-  /** The climb reached the far landing: re-base into the destination atrium. */
-  finishClimb: (floorToFloor: number) => void;
-  setStairPrompt: (p: StairPrompt) => void;
+  /** Ride the lift to another stop (§2.6); the visitor must be on it. */
+  startRide: (toRoomId: string, from: number, to: number) => void;
+  /** The platform reached the stop: re-base into it (`dy` = metres ridden). */
+  finishRide: (dy: number) => void;
+  setOnLift: (v: boolean) => void;
+  /** Show a line briefly mid-screen. */
+  say: (text: string) => void;
 
   openArt: (artwork: Artwork) => void;
   openReader: (book: BookRef) => void;
@@ -138,11 +140,12 @@ interface MuseumState {
   setReadingPosition: (bookId: string, scrollTop: number) => void;
 }
 
-const busy = (s: MuseumState) => s.isTraveling || s.climb !== null;
+const busy = (s: MuseumState) => s.isTraveling || s.ride !== null;
 
 // Stateless across sessions (§5, Q8): in-memory only, resets on refresh.
 export const useMuseumStore = create<MuseumState>((set) => ({
-  currentRoomId: "floor-1:atrium",
+  // A visit starts at the doors of the entrance hall (§3.3).
+  currentRoomId: ENTRANCE_ID,
   entryFromRoomId: null,
   arrival: { kind: "spawn" },
   pendingTravel: null,
@@ -153,8 +156,8 @@ export const useMuseumStore = create<MuseumState>((set) => ({
   leverPulls: 0,
   lastLever: -Infinity,
   notice: null,
-  climb: null,
-  stairPrompt: null,
+  ride: null,
+  onLift: false,
 
   overlay: "none",
   activeArtwork: null,
@@ -241,20 +244,23 @@ export const useMuseumStore = create<MuseumState>((set) => ({
           },
     ),
 
-  startClimb: (toRoomId, dir) =>
-    set((s) => (busy(s) ? {} : { climb: { toRoomId, dir }, stairPrompt: null, hovered: null })),
-  finishClimb: (floorToFloor) =>
+  startRide: (toRoomId, from, to) =>
     set((s) =>
-      s.climb
+      busy(s) || from === to ? {} : { ride: { toRoomId, from, to }, hovered: null },
+    ),
+  finishRide: (dy) =>
+    set((s) =>
+      s.ride
         ? {
-            currentRoomId: s.climb.toRoomId,
+            currentRoomId: s.ride.toRoomId,
             entryFromRoomId: s.currentRoomId,
-            arrival: { kind: "stairs", dy: -s.climb.dir * floorToFloor },
-            climb: null,
+            arrival: { kind: "lift", dy },
+            ride: null,
           }
         : {},
     ),
-  setStairPrompt: (stairPrompt) => set({ stairPrompt }),
+  setOnLift: (onLift) => set({ onLift }),
+  say: (text) => set({ notice: { text, at: performance.now() } }),
 
   openArt: (artwork) => set({ overlay: "art", activeArtwork: artwork }),
   openReader: (book) => set({ overlay: "reader", activeBook: book }),

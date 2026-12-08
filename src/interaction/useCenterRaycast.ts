@@ -21,7 +21,7 @@ function findInteractable(obj: Object3D | null): Hit | null {
 /**
  * Under pointer lock the cursor is centered, so we raycast from screen-center
  * each frame (§6.5): hover → highlight + label, click → open an overlay (§7) or
- * start a stair climb (§2.6). The first solid surface stops the ray, so nothing
+ * ride the lift (§2.6). The first solid surface stops the ray, so nothing
  * can be picked through a wall (hallways put exhibits just the other side of
  * one); decorative overlays opt out of raycasting entirely. Paused while
  * unlocked, mid-move, or while an overlay is open.
@@ -32,7 +32,6 @@ export function useCenterRaycast() {
   const setHovered = useMuseumStore((s) => s.setHovered);
   const openArt = useMuseumStore((s) => s.openArt);
   const openReader = useMuseumStore((s) => s.openReader);
-  const startClimb = useMuseumStore((s) => s.startClimb);
 
   const ray = useMemo(() => new Raycaster(), []);
   const center = useMemo(() => new Vector2(0, 0), []);
@@ -49,8 +48,8 @@ export function useCenterRaycast() {
   };
 
   useFrame(() => {
-    const { isLocked, overlay, isTraveling, climb } = useMuseumStore.getState();
-    if (!isLocked || overlay !== "none" || isTraveling || climb) {
+    const { isLocked, overlay, isTraveling, ride } = useMuseumStore.getState();
+    if (!isLocked || overlay !== "none" || isTraveling || ride) {
       clearHover();
       return;
     }
@@ -82,8 +81,12 @@ export function useCenterRaycast() {
       if (h.kind === "book" && h.book) {
         openReader(h.book);
         document.exitPointerLock();
-      } else if (h.kind === "stairs" && h.targetRoomId && h.climbDir) {
-        startClimb(h.targetRoomId, h.climbDir); // stays pointer-locked for the climb
+      } else if (h.kind === "lift" && h.targetRoomId && h.lift) {
+        // Stays pointer-locked for the ride: look around on the way.
+        const st = useMuseumStore.getState();
+        if (h.lift.to === h.lift.from) st.say("You are here.");
+        else if (!st.onLift) st.say("Step onto the platform first.");
+        else st.startRide(h.targetRoomId, h.lift.from, h.lift.to);
       } else if (h.kind === "lever") {
         useMuseumStore.getState().pullLever(); // stays pointer-locked: feel the floor move
       } else if (h.kind === "exit") {
@@ -95,5 +98,5 @@ export function useCenterRaycast() {
     };
     window.addEventListener("pointerdown", onPointerDown);
     return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [openArt, openReader, startClimb]);
+  }, [openArt, openReader]);
 }

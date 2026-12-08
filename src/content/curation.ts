@@ -197,7 +197,7 @@ export function curationTargets(floors: readonly FloorConfig[]): CurationTargets
         floorId: f.id,
         floorTitle,
         title: r.kind === "atrium" ? `The Atrium — ${floorTitle}` : r.title,
-        kind: r.kind,
+        kind: r.kind === "atrium" ? "atrium" : "themed",
         culture: r.culture,
         slots: roomSlots(r),
       });

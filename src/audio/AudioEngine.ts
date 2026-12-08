@@ -158,6 +158,112 @@ class AudioEngine {
     play(burst(3.2, true), [low], groan, t + 0.08);
   }
 
+  /**
+   * The lift setting off (§2.6): the gates' clack, then a soft electric hum and
+   * the hiss of the shaft for `seconds`, swelling in and dying away.
+   */
+  liftStart(seconds: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    const t = ctx.currentTime;
+    const end = t + Math.max(1.5, seconds);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(1, t + 1.2);
+    out.gain.setValueAtTime(1, end - 1.2);
+    out.gain.linearRampToValueAtTime(0, end);
+    out.connect(this.bus);
+
+    const nodes: AudioNode[] = [out];
+    const hum = (freq: number, level: number) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(end + 0.1);
+      nodes.push(o, g);
+    };
+    hum(58, 0.12);
+    hum(116, 0.05);
+    hum(174, 0.015);
+
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
+    const d = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      d[i] = last * 3.5;
+    }
+    const air = ctx.createBufferSource();
+    air.buffer = buffer;
+    air.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 420;
+    const airGain = ctx.createGain();
+    airGain.gain.value = 0.22;
+    air.connect(lp);
+    lp.connect(airGain);
+    airGain.connect(out);
+    air.start(t);
+    air.stop(end + 0.1);
+    nodes.push(air, lp, airGain);
+
+    // the gates: a short metallic clack
+    const click = ctx.createBufferSource();
+    const cb = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.08), ctx.sampleRate);
+    const cd = cb.getChannelData(0);
+    for (let i = 0; i < cd.length; i++) cd[i] = (Math.random() * 2 - 1) * (1 - i / cd.length);
+    click.buffer = cb;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1400;
+    bp.Q.value = 4;
+    const cg = ctx.createGain();
+    cg.gain.value = 0.5;
+    click.connect(bp);
+    bp.connect(cg);
+    cg.connect(this.bus);
+    click.start(t + 0.55);
+    nodes.push(click, bp, cg);
+
+    window.setTimeout(() => nodes.forEach((n) => n.disconnect()), (end - t + 0.5) * 1000);
+  }
+
+  /** The lift arriving (§2.6): a soft two-note chime. */
+  liftArrive(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bus) return;
+    const t = ctx.currentTime;
+    const nodes: AudioNode[] = [];
+    const note = (freq: number, at: number) => {
+      for (const [mult, level] of [
+        [1, 0.16],
+        [2, 0.035],
+        [3.01, 0.012],
+      ]) {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.value = freq * mult;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(level, at + 0.01);
+        g.gain.setTargetAtTime(0, at + 0.02, 0.5);
+        o.connect(g);
+        g.connect(this.bus!);
+        o.start(at);
+        o.stop(at + 3);
+        nodes.push(o, g);
+      }
+    };
+    note(784, t);
+    note(622.25, t + 0.42);
+    window.setTimeout(() => nodes.forEach((n) => n.disconnect()), 4000);
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (!this.ctx || !this.master) return;

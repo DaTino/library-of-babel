@@ -31,13 +31,15 @@ the source of truth and is updated in place as decisions are made.
 
 `npm run dev`, open <http://localhost:5173>, then **click to enter** (locks the mouse):
 
+- You start in the **entrance hall**, at the street doors: walk down the nave past the two
+  dinosaur skeletons to the rotunda at the far end (§3.3)
 - **WASD / arrows** to move · **mouse** to look
 - Walk through a **doorway** and down its **hallway** — a 25 m corridor of natural-history
   exhibits (§2.7) — to reach the next room; there's no fade, you walk the whole way
-- In an atrium, step into the **stair tower's doorway** and turn **left to ascend / right to
-  descend** (or click a flight) — you'll climb the spiral to the next floor (§2.6)
+- To change floors, step onto the **lift** — the round platform in the middle of the rotunda and of
+  every atrium — and click a floor on its **console**; it carries you up or down the shaft (§2.6)
 - Put the reticle on a **painting / artifact / book / exhibit** and click to open the viewer or reader
-- **R** return to the floor's atrium · **C** Sources & licenses · **M** mute · **Esc** release / close
+- **R** return to the floor's atrium (not in the entrance hall) · **C** Sources & licenses · **M** mute · **Esc** release / close
 - Music fades in when you enter: Bach in the atria and hallways, each room's own music inside it,
   blending as you walk (the HUD names what's playing; Sources credits every track)
 
@@ -60,14 +62,14 @@ src/
   model/                # data model (§4), graph derivation (deriveMuseum: rooms + hallways), assets, labels
   data/                 # placeholder content, per-culture themes, exhibit categories
   content/              # cache loader + cached ContentProvider with seeded sampler (§8)
-  geometry/             # hexagon room math, hallway shape + frame hand-over (§2.7), stair helix (§2.6), the service passage (§2.8)
-  navigation/           # entry placement, walkable area (collision), climb state
+  geometry/             # hexagon room math, hallway shape + frame hand-over (§2.7), the lift (§2.6), the entrance hall (§3.3), the sun, the service passage (§2.8)
+  navigation/           # entry placement, walkable area (collision), ride state
   controls/             # first-person pointer-lock + WASD (swappable seam for WebXR)
-  interaction/          # center-screen raycast (hover / click → overlay or climb)
+  interaction/          # center-screen raycast (hover / click → overlay, or ride the lift)
   audio/                # Web Audio engine: streamed playlists + generated fallback beds, the hallway blend (mix.ts), mute (§6.6)
-  scene/                # Scene, Room, Atrium, HexShell, hallway/, walls/, props/ (StairTower), CameraRig, NavTriggers, StairClimb
+  scene/                # Scene, Room, Atrium, HexShell, entrance/ (hall, skeletons), lift/, hallway/, passage/, walls/, props/, CameraRig, NavTriggers, Atmosphere
   ui/                   # Hud, Overlays, Transition, overlays/ (art viewer, reader, sources)
-  state/store.ts        # Zustand store (navigation, hallway/climb state, overlays, audio)
+  state/store.ts        # Zustand store (navigation, hallway / lift ride state, overlays, audio)
   App.tsx / main.tsx
 scripts/fetch-content.ts  # build-time fetcher: Met + Commons art + Gutenberg texts → public/content/ (§8)
 scripts/fetch-exhibits.ts # hallway exhibits: Commons plates + Smithsonian specimens (§9.1)
@@ -127,3 +129,12 @@ Chimalpahin in Nahuatl, Old Kingdom hieroglyphs — `src/data/originals.ts`,
 twists through a full turn — walk it and the Library rolls around you while the floor stays under
 your feet. There's a lever by the boiler. Pull it and something moves: the doors are somewhere
 else now (design doc §2.8).
+
+**v0.22 — daylight, an entrance, and a lift.** A visit now starts in an **entrance hall**: a
+neo-classical nave of white marble under a glass roof, colonnades, sun slanting through tall
+windows — and a Diplodocus and a Tyrannosaurus on their plinths, casting real shadows. At its far
+end a domed rotunda holds the **lift**, which has replaced the spiral stair: step onto its round
+platform, press a floor on its console, and it carries you up through the oculus and the floors
+between. It's always waiting on whatever floor you're on — however you got there. The atria are
+now taller and sunlit, with a window over every door and a much lighter palette (design doc §2.6,
+§3.2, §3.3).

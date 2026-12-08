@@ -9,7 +9,7 @@ import type { CultureId } from "../model/types";
  *
  * - **House music** — J. S. Bach, played by Kimiko Ishizaka (the CC0 "Open
  *   Goldberg" and "Open Well-Tempered Clavier" projects) — is the Library's own
- *   voice: it plays in the atria, on the stair and in the hallways, and threads
+ *   voice: it plays in the atria, on the lift and in the hallways, and threads
  *   through every walk between rooms.
  * - **Each themed room** has a short playlist of music from (or about) its
  *   culture, played in order and looped.
