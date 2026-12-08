@@ -307,6 +307,13 @@ export function spinesTexture(
     g.fillStyle = "rgba(214,178,98,0.9)";
     for (const f of [0.07, 0.11, 0.89, 0.93])
       g.fillRect(x + w * 0.1, top + h * f, w * 0.8, Math.max(1, h * 0.012));
+    g.fillStyle = "#e2c98e";
+    if (isCJK(s.title)) {
+      // Chinese/Japanese titles stand upright, one character under the next —
+      // the way East Asian spines are lettered (§8.9).
+      drawStackedTitle(g, s.title, x + w / 2, top + h * 0.16, h * 0.68, w * 0.5);
+      continue;
+    }
     // title, rotated to read top-to-bottom
     g.save();
     g.translate(x + w / 2, top + h * 0.15);
@@ -318,7 +325,6 @@ export function spinesTexture(
       px *= 0.93;
       g.font = font(px, { bold: true });
     }
-    g.fillStyle = "#e2c98e";
     g.textBaseline = "middle";
     g.textAlign = "left";
     g.fillText(
@@ -329,6 +335,30 @@ export function spinesTexture(
     g.restore();
   }
   return finish(cv);
+}
+
+const CJK = /[぀-ヿ㐀-鿿豈-﫿]/;
+/** Mostly Chinese/Japanese characters? */
+export function isCJK(text: string): boolean {
+  const chars = [...text.replace(/\s/g, "")];
+  return chars.length > 0 && chars.filter((c) => CJK.test(c)).length / chars.length > 0.5;
+}
+
+/** Upright characters stacked down the spine, shrunk to fit its length. */
+function drawStackedTitle(
+  g: CanvasRenderingContext2D,
+  title: string,
+  cx: number,
+  y0: number,
+  len: number,
+  maxPx: number,
+) {
+  const chars = [...title.replace(/\s/g, "")];
+  const px = Math.min(maxPx, len / Math.max(1, chars.length));
+  g.font = font(px, { bold: true });
+  g.textAlign = "center";
+  g.textBaseline = "top";
+  chars.forEach((c, i) => g.fillText(c, cx, y0 + i * px));
 }
 
 let shared: { wall: CanvasTexture; glow: CanvasTexture } | null = null;

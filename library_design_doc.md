@@ -2,8 +2,8 @@
 
 ### Design Document (living — update as decisions are made)
 
-**Status:** Draft v0.17
-**Last updated:** 2026-10-22
+**Status:** Draft v0.21
+**Last updated:** 2026-12-07
 **Owner:** (you)
 **Build agent:** Claude Code
 
@@ -143,6 +143,21 @@ Supporting details:
 
 Code: geometry + transforms `geometry/hallway.ts` (tested); rendering `scene/hallway/HallwayView.tsx`; hand-over in `scene/NavTriggers.tsx` + `scene/CameraRig.tsx`; which category hangs where in **`config/hallways.ts`** (editable, like `layout.ts`).
 
+### 2.8 The service passage and the boiler room (DECIDED, v0.20)
+
+A bit of weirdness under the Library. In the Ground Floor's **Teeth & Bones** hallway (Tudor England ↔ Egypt — John Dee and Hermes Trismegistus), a rusted steel door stencilled **STAFF ONLY · BOILER ROOM · NO ADMITTANCE** swings open as you approach. Behind it iron stairs go **down** a storey into a long brick corridor — **53 m, and along 46 m of it the corridor twists through a full turn** — then a last stretch down to a **boiler room**; past it the same corridor and stairs lead **up** a storey — into the Lantern Gallery's **Spiders & Scorpions** hallway (Ancient India ↔ Viking Scandinavia), two floors above where you started. One storey down and one up, yet you arrive two floors higher. Which hallways at first is configured by exhibit category in `config/passage.ts`; after that, **the lever by the boiler** decides (below).
+
+- **How it works — the hallway trick, reused (§2.7).** The passage is **point-symmetric** about the middle of the boiler room: authored once from side A, side B is its point reflection (`flipPassage`). It hangs off each hallway at the same spot (`PASSAGE_MOUNT`, the left wall of the leg nearest that hallway's `ends[0]` room) and is walked in that room's frame. Crossing the middle of the boiler room (with hysteresis) hands the visitor over to the other side's room — on another floor — in the same commit that swaps the scene (`traversePassage` → `CameraRig`, `passageSwapPose`). Two bends on each side keep both doors out of sight from anywhere near the swap line — **proved by a sight-line test** — and everything visible there is drawn identically in both frames.
+- **Going down.** The floor height under the visitor is now part of the walkable area (`WalkArea.floorY`), so the camera follows the stair (the only place the floor isn't level). The boiler room's floor sits 5 m below the hallways and its ceiling stays below them too, so nothing pokes up into the rooms; a test checks that the part of the stair above ground clears the room and its other hallways. The walkable area gained rotated boxes (the boiler room) and blocks for the boiler, the bench, the cabinet and the lectern.
+- **The way down is long (v0.21).** Stair → a short foot → the **long corridor** (53 m, square in section, 3 m × 3 m) → a 12 m **approach** → the boiler room: about 86 m from each door to the room's middle (it was 37). Bulbs are few and far between; the corridor papers (the tarot cards and the _Malleus_) hang only on the approach, the last few metres before the room's door; the boiler's sound gathers slowly all the way down.
+- **The twist (v0.21).** Along the middle 46 m of the long corridor its section turns **one full revolution** about the corridor's axis (`TWIST`, `twistAt` — eased in and out so the corners meet the straight ends smoothly; one turn so everything beyond comes back upright). The twisted stretch is real geometry (`scene/passage/twistGeometry.ts`: its four faces, the pipes and the bulbs and their pools all follow the turn; UVs are the untwisted corridor's, so brick and concrete run straight on). Walking it, **gravity follows the floor**: `PassageWarp` turns the whole drawn world — one group around everything in the Scene — back by the corridor's turn where you stand, about its axis, so the floor underfoot is always level and the corridor ahead corkscrews away; walk on and the Library rolls around you. The camera itself never tilts, so walking, collision and every hand-over stay flat and exact (a test checks the floor under the visitor lands level). Both sides twist (the far side's is the point reflection, same handedness).
+- **The lever (v0.21).** Beside the boiler stands a red iron lever in a cast housing, plated **DIVERTER — do not operate**. Pull it (click): an iron clank and a long groan through the floor (`AudioEngine.rumble`), the view shakes for a moment (`PassageWarp` jolts the world about the eye; not with reduced motion), **"Something moved."** fades up mid-screen — and **both doors move**: the passage now opens off two other room-to-room hallways, on different floors, neither of them one it used before (`model/passage.ts` `nextPassageRoute`; never a spoke hallway, whose `ends[0]` is an atrium with no rock beside its stair). The visitor, standing in the boiler room, is re-based into their side's new room in the same commit (`movePassage` → `CameraRig`, `passageRebasePose` — the same passage-local spot under the new hallway), so nothing in view changes; walk back the way you came and you climb out somewhere else. The route lives in the store (`passageRoute`) for the session — a reload puts the doors back. It can be pulled again once it has swung back up (4 s).
+- **What's there.** Brick, concrete, pipes along the ceilings, caged bulbs (some flicker and cut out), the riveted **Babel Steam Boiler No. 7** on its brick firebox with a breathing orange glow, pressure gauges in the red, the lever, a coal heap, a chalk magic circle ringed by guttering candles, a workbench — and **14 occult objects** (from Wikimedia Commons, credited in Sources): John Dee's Seal of God and his obsidian mirror, the Devil of the Codex Gigas, a Voynich page, Pazuzu, an Aramaic incantation bowl, a Lamashtu amulet, a witch bottle, the Hand of Glory, the Malleus Maleficarum, Splendor Solis, and three Rider–Waite tarot cards (the Moon, Death, the Tower) tacked to the approach walls. Everything is unlit with painted-on light, like the hallways. The boiler room's contents are placed relative to its middle, so the room can move without re-authoring them. Its objects count toward the texture budget on every floor (§12), since the lever can bring the passage to any of them.
+- **Atmosphere.** The fog thickens and warms as you descend (`PassageAtmosphere`). The music is gone by the foot of the stair, and the boiler gathers from a distant murmur to full at the room's door: a generated rumble that breathes, mains hum, hisses of steam and pipes knocking in the walls (`AudioEngine.buildBoiler`, mixed by `mixForPassage`). The HUD reads **Service Passage · Staff only · mind the steps** and, in the boiler room, **The Boiler Room · Somewhere beneath the Library** — no floor.
+- **Not yet (backlog §10):** mild scares, whispers, things that move.
+
+Code: `geometry/passage.ts` (tested), `model/passage.ts` (tested), `scene/passage/` (`PassageView`, `PassageWarp`, `PassageAtmosphere`, `twistGeometry`, textures), and the hooks in `navigation/walkable.ts`, `scene/NavTriggers.tsx`, `scene/CameraRig.tsx`, `scene/hallway/HallwayView.tsx` (which cuts the doorway into the hallway wall) and `App.tsx` (the current route, and what the lever does).
+
 ---
 
 ## 3. Room anatomy
@@ -182,6 +197,8 @@ type CultureId =
 
 interface Museum {
   floors: Floor[]; // the tower
+  houseMusic?: MusicTrack[]; // v0.19, §6.6
+  passage?: Passage; // v0.20, §2.8 — two hallway ids it joins + the boiler room's objects
 }
 
 interface Floor {
@@ -238,8 +255,20 @@ interface RoomTheme {
   keyLight: { color: string; intensity: number };
   ambientLight: { color: string; intensity: number };
   materials: Record<string, string>;
-  ambientAudioUrl?: string; // per-culture soundscape (§6.6); atrium = neutral bed
+  music?: MusicTrack[]; // the room's own playlist (§6.6, §8.7); absent → house music
 }
+
+interface MusicTrack {
+  // v0.19 — a recorded piece (downloaded soundtrack §8.7, or curated §8.6)
+  id: string;
+  url: string; // same-origin audio, streamed
+  title: string;
+  creator?: string;
+  date?: string;
+  volume: number; // 0–1
+  source: SourceRef; // credited in Sources (§8.4)
+}
+// Museum also carries houseMusic?: MusicTrack[] — hallways, atria, the stair (§6.6)
 
 interface ArtWall {
   wallIndex: number; // 0..5
@@ -261,9 +290,13 @@ interface Artwork {
 
 interface BookRef {
   id: string;
-  title: string;
+  title: string; // in the original script for §8.9 works
   author?: string;
-  language: string;
+  language: string; // BCP-47: en, grc, lzh, ja, ar, sa, egy, nah…
+  direction?: "rtl"; // Arabic, Persian (v0.20)
+  vertical?: boolean; // Chinese/Japanese: reader offers top-to-bottom (v0.20)
+  lineBreaks?: boolean; // verse: keep line breaks (v0.20)
+  gloss?: string; // one line of English for labels — never a translation (v0.20)
   readUrl?: string; // direct full-text URL (txt/html/epub)
   externalUrl?: string; // canonical page at source
   source: SourceRef; // attribution + license (REQUIRED)
@@ -327,14 +360,22 @@ Raycast from camera/cursor. Hover → highlight + label. Click → open the rele
 
 ### 6.6 Audio — per-culture ambient soundscape (DECIDED, Q9)
 
-Each themed room has its own **ambient soundscape** (`RoomTheme.ambientAudioUrl`); the atrium has a neutral bed. Implementation:
+**Since v0.19 the museum plays recorded music** (§8.7): a "utopian scholastic" **house music** — J. S. Bach played by Kimiko Ishizaka (CC0) — in the atria, on the stair and in the hallways, and in each themed room a short playlist of music from (or about) its culture. The generated beds described below remain as the fallback when no soundtrack has been downloaded. How it plays:
+
+- **Where each sound comes from** (`audio/mix.ts`): a room's own playlist (`RoomTheme.music` — the downloaded soundtrack, or the owner's curated track, §8.6), else the house music (`Museum.houseMusic`), else its generated bed.
+- **The hallway walk** — leaving a room, its music fades into the house music by the bend of the hallway, and the bend hands over to the room ahead: _room → Bach → room_, equal-power throughout and symmetric in the walk, so the frame swap at the bend (§2.7) is inaudible. Two places that both play the house music (an atrium and a room without its own) stay on it unbroken; entries for the same voice combine by power so there's no bump. Without house music, the two rooms crossfade directly, as before. A jump (R → atrium) crossfades gently.
+- **Streaming playlists** (`AudioEngine`): each playlist is one `<audio>` element feeding a `MediaElementAudioSourceNode` → per-track gain → mix gain, so a ten-minute piece never sits decoded in memory. Tracks play in order and loop; a track that fails to load is skipped. A playlist that fades out is **paused, not discarded** — walk back into a room and its music resumes where you left it (the six most recent are kept). Muting pauses the streams too.
+- **Levels:** music sits at `TRACK_LEVEL` (0.55) × each track's own volume (soundtrack defaults 0.6; quieter for loud 78s and field recordings), through a gentle `DynamicsCompressor` since recordings from 1904 to 2026 vary a lot in level.
+- **Now playing:** the HUD shows a quiet caption under the buttons — "♪ title · performer" — for the loudest audible track; every track is credited in Sources (§7.3).
+
+The original (v0.10–v0.18) design, still the fallback:
 
 - Web Audio API. **Crossfade** between soundscapes on room/floor transition. **Since v0.16** the engine plays a weighted _mix_ of beds: walking a hallway (§2.7) blends the two rooms it joins by how far along you are (equal-power), so the music hands over step by step; a jump (R → atrium) crossfades gently. Beds are built on demand and torn down once silent.
 - Loop seamlessly; keep volume low and non-fatiguing (it's a backdrop, not a score).
 - **Autoplay caveat:** browsers block audio until a user gesture — start the audio context on first click/keypress (e.g., the "enter the museum" action) and show a mute/volume control.
 - Source the audio under the same open-license discipline as everything else (§8.4): CC0/CC-BY ambient/field-recording libraries (e.g., Freesound under CC filters, or commissioned/owned loops). Store a `SourceRef` per track.
 - Optional later: positional audio (a fountain near the atrium, murmurs near shelves). Not v1.
-- **Implemented (Phase 5):** beds are **generated procedurally** (a Web Audio drone-chord + slow filter LFO + airy noise), one per culture plus a neutral atrium bed — owned/CC0, so nothing to source or license. Each bed slowly drifts through its **own simple chord progression** (per-culture semitone offsets from the root in `AudioProfile.progression`, with a shared `DEFAULT_PROGRESSION` fallback) — one chord roughly every 12 s with gentle glides, transposing the whole drone so the room keeps its voicing/timbre while the harmony breathes instead of sitting on one chord. Levels are kept low via a global `BED_LEVEL` scalar so it stays a backdrop. Crossfade on travel, autoplay-gated on the enter gesture, mute via the 🔊 toggle / **M**. `RoomTheme.ambientAudioUrl` stays as the seam to swap in sourced field-recordings later without touching the engine.
+- **Implemented (Phase 5):** beds are **generated procedurally** (a Web Audio drone-chord + slow filter LFO + airy noise), one per culture plus a neutral atrium bed — owned/CC0, so nothing to source or license. Each bed slowly drifts through its **own simple chord progression** (per-culture semitone offsets from the root in `AudioProfile.progression`, with a shared `DEFAULT_PROGRESSION` fallback) — one chord roughly every 12 s with gentle glides, transposing the whole drone so the room keeps its voicing/timbre while the harmony breathes instead of sitting on one chord. Levels are kept low via a global `BED_LEVEL` scalar so it stays a backdrop. Crossfade on travel, autoplay-gated on the enter gesture, mute via the 🔊 toggle / **M**. (The v0.10 seam for recorded audio, `RoomTheme.ambientAudioUrl`, became `RoomTheme.music` in v0.19.)
 
 ---
 
@@ -415,11 +456,83 @@ Implementation notes:
 - ✅ **Done (v0.14):** a "featured/legible" subset — the top ~30% by Gutenberg download count — is weighted higher so every shelf gets a few recognizable titles, not all obscure (`content/provider.ts`).
 - **Phase 6 (scaled in v0.15):** **10 books per shelf**, dealt out **uniquely** across every shelf so no text repeats within or across rooms (**54 shelves × 10 = 540 texts** across three floors), with **genre variety** — fiction, non-fiction, poetry, drama/plays, and essays — gathered via Gutendex `topic` buckets (`scripts/fetch-content.ts`) and dealt by `content/provider.ts`.
 
+### 8.6 Curation — the owner's own images and music (DECIDED, v0.18)
+
+A **local admin page** lets the owner hand-pick exhibits and music, on top of the downloaded content (§8, §9, §9.1). Books are not curated (§8.5).
+
+**Decisions:**
+
+- **Pinned to a spot.** Every room lists its exhibit spots — 3 paintings, 3 shelf artifacts and the centrepiece in a themed room; 6 plates and 2 display cases in a hallway (the atrium has none). A curated image replaces the random downloaded pick in that one spot, on every visit. Spots left empty keep using the download, as before.
+- **Committed to git.** Curation lives in `public/curation/` — `curation.json` plus `images/` and `music/` — so it's versioned, backed up, and deploys with the site.
+- **Credits required (§8.4).** Every image and track needs a title, a license (CC0, public domain, CC BY, CC BY-SA, or "own work / other" with a rights note) and a source. These feed the object's label and the Sources panel, so the "nothing renders without a SourceRef" rule holds.
+- **Music replaces the room's playlist** (§6.6) — the downloaded soundtrack (§8.7), or the generated bed without one — looped at a set volume. Hallways blend into it as you walk in, curated or not. Atria can have music too (in place of the house music).
+
+**How it works:**
+
+- **The admin** — `npm run admin` opens `/admin.html` on the dev server. A sidebar lists every floor's rooms and hallways, with badges showing what's pinned. Each spot shows where it is in words ("Painting 1 — wall between the doors to … and …"), plus either the pinned image with its credit or the downloaded pool it picks from. Choose an image, fill in the credit, pin. You can also replace, edit details or remove. Rooms get a music card with a player and a volume slider. Images are resized **in the browser** before upload (≤1600 px for the viewer, ≤512 px for the wall, §12), so no image library is needed.
+- **The save API** — `scripts/curation-admin.mjs`, a Vite plugin active only in the dev server, never in a build. It checks every request against the real list of rooms, hallways and spots, generates file names itself (content-hashed), accepts only image/audio types, validates credits, writes `curation.json` atomically, deletes superseded files, and pushes a `curation:update` event so an open museum tab reloads curation live.
+- **The museum** — loads `public/curation/curation.json` (if present) and applies it after the content provider (`applyCuration` in `content/curation.ts`). Invalid entries, or paths outside the curation folder, are ignored and fall back to the download. A curated image that fails to load shows a plain card rather than breaking the scene. Curated music becomes the room's one-track playlist (`RoomTheme.music`, applied after the soundtrack, §8.7), streamed by `AudioEngine` in the same mix as everything else. The admin's music card lists what the room plays without it (its downloaded playlist with players, or the house music).
+- **Shared rules** — `content/curation.ts` holds the ids, spots, validation and apply logic, and is used by the app, the admin page and the plugin alike (tested in `content/curation.test.ts`).
+
+### 8.7 The soundtrack — openly licensed music (DECIDED, v0.19)
+
+The generated drones (§6.6) gave way to **recorded music**: a "utopian scholastic" house voice for the Library itself, and culture-specific music in the rooms. Picks are authored in `data/soundtrack.ts` (Commons file + our own label + volume); `npm run fetch:music` (also the last step of `fetch:content`) looks each file up on **Wikimedia Commons**, **re-checks its license** (CC0 / PD / CC BY / CC BY-SA only, §8.4 — anything else is refused), downloads an MP3 (the original if it is one, else Commons' MP3 transcode — plays in every browser) into `public/content/music/` and writes `public/content/music.json` (both git-ignored, like the art). License, attribution and the source link come from Commons; title/performer/date are ours. Re-runs only fetch what's missing and prune files for removed picks. **65 tracks, about 3½ hours, ~250 MB** — streamed, so a visitor only downloads what they hear.
+
+**House music — J. S. Bach, played by Kimiko Ishizaka (CC0).** The _Open Goldberg Variations_ and _Open Well-Tempered Clavier_ were crowd-funded and dedicated to the public domain: learned, luminous, contrapuntal music — a library's own voice. Aria · Prelude in C · Variation 13 · Prelude in E-flat minor · Prelude in F-sharp · Canon at the Seventh · Preludes in A-flat and A · Aria da capo (~27 min, looped).
+
+**The rooms** (one-line rationale per room in `data/soundtrack.ts`, shown in the admin):
+
+| Room                    | Music                                                                                                        | Licenses           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Egypt                   | Munira al-Mahdiyya (c. 1914) and Sheikh Sayed El-Safti (1907–25) — early Cairo recordings                    | PD                 |
+| Mesoamerica             | _Field recording:_ oropendolas, a black-faced solitaire and howler monkeys (British Library)                 | CC BY 4.0          |
+| Greece                  | Epitaph of Seikilos (the oldest complete composition); Satie's _Gymnopédies_ on guitar (Michael Laucke)      | CC BY-SA 2.5, PD   |
+| China                   | Guqin — _Evening Song of the Drunken Fisherman_, _Three Refrains on the Yang Pass_ (Charlie Huang)           | CC BY-SA 3.0       |
+| Renaissance Italy       | Palestrina (The Tudor Consort; Missa Papae Marcelli); Respighi's _Ancient Airs and Dances_ (US Marine Band)  | CC BY 3.0, CC0, PD |
+| Tudor England           | Dowland _Flow, my tears_ (soprano & lute); Tallis _If ye love me_, _Lamentations_ (The Tudor Consort)        | CC BY 2.5 / 3.0    |
+| Mesopotamia             | Syriac chant from the Nineveh plain (Hanna Petros, 1931); maqam _mawwal_ from Mosul (al-Musili, 1925)        | PD                 |
+| Pacific Northwest       | _Field recording:_ forest rain, Pacific wren, Swainson's thrush, raven                                       | CC0, CC BY-SA      |
+| Rome                    | Respighi, _Pines of Rome_ — the Janiculum nocturne and the catacomb (US Marine Band)                         | PD                 |
+| Mali & Songhai          | Balafon — Néba Solo and Senufo players (2026); a 1931 recording from French Sudan                            | CC BY 4.0, PD      |
+| Napoleonic France       | Beethoven, _Pathétique_ Adagio (Daniel Veesey); John Field, Nocturne No. 5 (Constantin Stephan)              | CC0, CC BY-SA 4.0  |
+| Edo Japan               | Shakuhachi honkyoku _Shika no Tōne_ (Araki Kodō III); gagaku; nagauta                                        | PD                 |
+| Plains Nations (Lakota) | _Field recording:_ western meadowlarks (Custer State Park, SD), Henslow's sparrow                            | CC BY-SA           |
+| Ancient India           | Veena — raga Kiravani alapana; a Dikshitar kriti (L. Ramakrishnan)                                           | CC0                |
+| Viking Age              | Kulning herding calls (Dalarna, 1954); langeleik tunes (1952) — Swedish Performing Arts Agency               | CC0                |
+| Islamic Golden Age      | Oud samai (Chahadé Saadé); a gazel with Tanburi Cemil Bey; a Hicaz taksim; Persian santur with Saadi's verse | PD                 |
+| Polynesia               | Hawaiian steel guitar, 1915–25 — Liliʻuokalani's _Aloha ʻOe_, Frank Ferera                                   | PD                 |
+| 19th-century America    | _Shenandoah_ (USAF Academy Band); the Shakers' _Simple Gifts_ (fife & drum); Foster's _Hard Times_           | PD, CC BY 3.0      |
+
+**Choices worth knowing:**
+
+- **Field recordings instead of songs** for the Plains (Lakota) and Pacific Northwest rooms: their songs are ceremonial, or belong to the families and nations that hold them — not background music for a game — so these rooms play their landscapes. Mesoamerica too, for a different reason: its music is lost and nothing suitable is openly licensed. Swap in music by those communities' own artists, under licenses they chose, if any turns up (§10).
+- **Historical recordings.** Many rooms use pre-1940 78s and cylinders (crackle and all). Their public-domain status is as Commons records it; a few date from **1925–1937** (Shika no Tōne, the Syriac hymns, the gagaku, the Persian and Ottoman 78s, the 1931 Mali recording), which are public domain in their home countries but may still be protected in the **US** until 2026–2033 under the Music Modernization Act. Fine for this educational/personal project (Q10); re-screen before any public US deployment (§12).
+- **No MIDI renders.** Several Commons uploads turned out to be synthesized from scores (a Francesco da Milano fantasia, a Gottschalk waltz, Joplin piano rolls via MIDI) and were left out; everything here is a real performance or a real place.
+
+### 8.8 The collection — hand-picked paintings and artifacts (DECIDED, v0.20)
+
+The random per-room pool (§9) gave rooms whatever a search turned up. Now each room has a **hand-picked collection** (`data/collection.ts`): ~6 **paintings of its culture — by anyone**, for an art-museum hang (David Roberts's and Bridgman's Egypt, Catherwood's Maya ruins and the Codex Mendoza, David's _Death of Socrates_, Fan Kuan and Guo Xi, Botticelli and Raphael, Holbein, Bruegel's _Tower of Babel_, Emily Carr's Haida villages and John Webber's Nootka Sound, Panini's _Ancient Rome_, Mansa Musa on the Catalan Atlas, David's Napoleon, Hokusai and Hiroshige, Red Horse's Little Bighorn and Running Antelope's ledger drawings, Ravi Varma and Ajanta, Arbo's _Wild Hunt_, al-Wasiti's scholars in an Abbasid library, Webber's Poedua, Leutze and Cole and Church…) and ~8 famous **artifacts made by it** (the Rosetta Stone, Nefertiti, the Sun Stone, the Antikythera mechanism, the Terracotta Army, the Standard of Ur, a Chilkat robe, the Gemma Augustea, a Chi Wara headdress, Napoleon's bicorne, a Lakota pictographic dress, the Lion Capital, the Lewis chessmen, the Ardabil carpet, an ʻahu ʻula, the Last Spike…). Each visit hangs 3 paintings and shows 4 artifacts (3 on the shelves, 1 in the centre case), so a room keeps some variety; anything missing falls back to the random pool and then placeholders.
+
+- **Sourcing.** Every pick is a **Wikimedia Commons** file — which also hosts the Met's CC0 images. The list came from a scripted Commons search per title, then a manual review that replaced ~45 wrong hits (a replica Olmec head in Addis Ababa, a Cuban black hawk for a Lakota ledger, a 1918 biplane for Lincoln's hat…) and dropped five with no clean image. `npm run fetch:collection` (also part of `fetch:content`) re-checks each license (CC0/PD/CC BY/CC BY-SA only, §8.4), downloads a 1280 px viewer image and a 960 px wall image into `public/content/collection/` and writes `collection.json` — **260 images, ~195 MB**. Labels are ours; attribution and the source link come from Commons.
+- **The Met's search is gone.** In late 2026 the Met retired its collection **search** endpoint (it answers 410 Gone; object lookups and department listings still work). The random-pool fetcher (`fetch:content`) now lists a department's objects and keeps those whose culture/period/nationality (and, for paintings, dates) match each room (§12).
+- **Multi-page images.** Commons names thumbnails of TIFF scans differently (`lossy-page1-1280px-….tif.jpg`); the shared thumbnail helper handles it now.
+
+### 8.9 Original-language shelves (DECIDED, v0.20)
+
+The **middle bookcase** in each room now holds **that culture's own literature, in its own language and script** (`data/originals.ts`); the other two stay random Babel shelves (§8.5). No translations: a short English **gloss** shows in the hover label and under the reader's title ("Ἰλιάς — the Iliad · Homer"), never in the text. A thin corpus is topped up with Babel books, and the global deal still places no book twice.
+
+- **Sources** (`npm run fetch:originals`, also part of `fetch:content`; plain text in `public/content/originals/`): **Project Gutenberg** (classical Chinese, Latin, Italian, French, English, Nahuatl, Maya, Māori), the **Perseus Digital Library**'s Greek and Latin TEI (CC BY-SA), **Wikisource** (Sanskrit, Arabic, Persian, Icelandic, Japanese; CC BY-SA), **Aozora Bunko** (Japanese) and the **Thesaurus Linguae Aegyptiae** (CC BY-SA).
+- **The shelves.** Greece: Homer, Hesiod, Aeschylus, Sophocles, Euripides, Plato, Herodotus. China: the Analects, the Dao De Jing, the Book of Songs, the I Ching, Sunzi, Sima Qian, the Tang 300, two great novels. Rome: Virgil, Ovid, Lucretius, Catullus, Horace, Caesar. Italy: Dante, Boccaccio on Dante, Ariosto, Machiavelli, Leonardo, Michelangelo. Tudor England: More's _Utopia_ in Robinson's 1551 English, Marlowe, Elizabethan Shakespeare, Spenser, Sidney, Bacon, Hakluyt. Napoleonic France: Staël, Constant, Senancour, de Maistre, Chateaubriand, Stendhal, Napoleon. Edo Japan: Bashō, Ueda Akinari, Motoori Norinaga, Sugita Genpaku. India: Kālidāsa, Aśvaghoṣa, the Pañcatantra, the Ṛgveda, the Gītā (Devanagari). Vikings: the Eddas and sagas. Islamic Golden Age: Ibn Ṭufayl, Kalīla wa-Dimna, the Nights, Ibn Khaldūn, Khayyam, Hafez, Rumi, Ferdowsi. 19th-century America: Melville, Whitman, Dickinson, Thoreau, Emerson, Douglass, Stowe, Hawthorne, Twain, Poe. Mesoamerica: Chimalpahin's annals in Nahuatl, the Kʼicheʼ _Rabinal Achí_, and Brinton's Nahuatl and Maya editions (original with his English alongside).
+- **Egypt** has no openly licensed whole texts, but the TLA has released ~12,800 Old and Middle Egyptian **sentences in Unicode hieroglyphs with transliteration**; they're bound into four volumes — _mdw nṯr_ ("god's words") I–IV, Old Kingdom to New Kingdom.
+- **Native authors (decided).** The Plains (Lakota) and Pacific Northwest shelves hold works written by members of those nations — Zitkála-Šá and Charles Eastman (Ohiyesa); Chief Joe Capilano's Squamish stories as E. Pauline Johnson wrote them — in English, the language they wrote in, rather than ethnographers' transcriptions of sacred or clan-owned stories. Polynesia likewise: the Māori _Hinemoa_ in Māori and King Kalākaua's own _Legends and Myths of Hawaii_.
+- **Still empty:** **Mesopotamia** (no usable openly licensed Akkadian/Sumerian e-text — ORACC's CC0 JSON is the lead to follow) and **Mali & Songhai** (the Timbuktu chronicles and Ibn Battuta's Mali chapters aren't transcribed openly yet). Both keep Babel shelves (backlog §10).
+- **The reader** tags each text with its language and direction (Arabic and Persian read right to left), keeps verse lines, uses fitting font stacks (Greek, CJK, Arabic/Persian, Devanagari, Egyptian hieroglyphs) and offers **vertical** text for Chinese and Japanese (columns right to left, the wheel scrolls sideways). Spines letter CJK titles upright, one character under the next.
+
 ---
 
 ## 9. The six rooms
 
-**Note:** literature is a global random pool (§8.5), so the table below lists **art/artifact** sourcing only. Books on every room's shelves come from the same shared corpus regardless of culture.
+**Note:** literature is a global random pool (§8.5), so the table below lists **art/artifact** sourcing only. Books on two of each room's shelves come from the same shared corpus regardless of culture; since v0.20 the third holds the culture's own literature in the original (§8.9), and the walls and cases show a hand-picked collection (§8.8) ahead of the random picks described below.
 
 | #   | Room                            | Scope                                                                  | Art/artifact sources                                                           |
 | --- | ------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -522,6 +635,34 @@ A walk-through after v0.16 found the rooms looking less finished than the new ha
 15. **The endless stair** — past the top floor, steps that keep rising into darkness, with no way through (a nod to the parked "endless tower", §2.6).
 16. **A "Book of Sand" lectern** in each atrium that opens a random page of a random book from the library.
 
+**Curation follow-ups (possible, after v0.18, §8.6):**
+
+- **Hide a download** — a "never show this one" button on the pool thumbnails, to drop off-topic downloads (e.g. a chromolithograph puppy that slipped into the beetle plates) without pinning a replacement.
+- **Pin several to a spot** — let a spot rotate through a small curated set per visit, instead of one image.
+- **A hosted admin** — editing on the deployed site would need a backend, storage and a login. Today's admin is local-only by design.
+
+**Collection and shelf follow-ups (possible, after v0.20, §8.8–8.9):**
+
+- **Mesopotamia's shelf** — Akkadian and Sumerian from ORACC's CC0 JSON (e.g. the royal inscriptions in RINAP), shown in transliteration (and cuneiform where a font allows).
+- **Mali & Songhai's shelf** — the Taʾrīkh al-Sūdān / Taʾrīkh al-Fattāsh or Ibn Battuta's Mali chapters, once an openly licensed Arabic e-text exists.
+- **More works** — the Meghadūta and the Arthaśāstra (their Wikisource pages need explicit chapter lists), Petrarch and Boccaccio's _Decameron_ in Italian, the Icelandic family sagas beyond Njála and Egla, Queen Liliʻuokalani's _Hawaii's Story_.
+- **Curate the collection from the admin** — show the hand-picked candidates in each spot's pool strip, and let the owner reorder or drop picks without editing `data/collection.ts`.
+- **Bundled fonts** for scripts many systems lack (Egyptian hieroglyphs, cuneiform) — e.g. Noto via `@fontsource`.
+
+**Secret passage extras (possible, v0.20 built the passage — §2.8):**
+
+- ~~**A door that isn't always there**~~ — done another way in v0.21: the lever by the boiler moves both doors to other hallways. Still possible: let the route persist between visits, or have the doors drift on their own now and then.
+- **Occasional scares** — rare, mild: the lights cut out for a second, a door slams behind you, footsteps that stop when you do.
+- **Whispers** — faint, unintelligible voices under the boiler's roar, near the occult objects.
+- **Things that move** — an artifact that isn't quite where it was when you look back.
+
+**Soundtrack follow-ups (possible, after v0.19, §8.7):**
+
+- **Curate the house music** — an admin card for the house playlist (today it's set in `data/soundtrack.ts`), and per-room playlists of more than one curated track.
+- **Loudness matching** — measure each track's loudness at fetch time and set its volume automatically, instead of hand-set volumes + a compressor.
+- **Music by the communities themselves** — for the Plains, Pacific Northwest and Mesoamerica rooms, music by Lakota, Northwest Coast and Mesoamerican artists under licenses they chose, if any is offered.
+- **Deeper playlists** — more pieces per room (Egypt, Rome, Napoleonic France and the 19th-century American room are the shortest), or a different house playlist per floor.
+
 ---
 
 ## 11. Open design decisions
@@ -542,17 +683,28 @@ A walk-through after v0.16 found the rooms looking less finished than the new ha
 - **Mesoamerican open hi-res art is scarce** vs. the other five; plan extra curation and lean on Wikimedia + Smithsonian.
 - **CORS / hotlinking:** ✅ **Resolved (Phase 4) — build-time fetch-and-cache.** `scripts/fetch-content.ts` pulls Met art + Gutenberg texts at build time and caches images + text locally under `public/content/` (git-ignored); the app serves everything **same-origin**, so there are no runtime cross-origin calls and no tainted WebGL textures. Re-run `npm run fetch:content` to refresh.
 - **License drift:** open-access programs change terms; re-verify at build and store the license snapshot with each asset.
+- **API drift (v0.20):** sources change under us — the Met retired its collection search (410 Gone) in late 2026, and Gutendex has become very slow. The fetchers now use the Met's department listings, Commons file pages and Gutenberg's own catalogue IDs, and every source is re-checked at fetch time.
+- **Wikimedia rate limits (v0.20):** heavy runs get HTTP 429 from the Commons and Wikisource APIs. The fetchers space their calls and back off on 429 (honouring `Retry-After`); a run that still fails resumes where it left off.
 - **Performance:** lots of hi-res textures will blow the GPU/memory budget. Use thumbnails on walls, hi-res only in the viewer; dispose textures on room exit.
 - **Disorientation vs. frustration:** keep at least one reliable anchor (atrium return) so "lost" stays playful.
 - **Translation rights (ctext, Perseus):** the ancient _text_ is PD, but a specific modern _translation_ may not be. Verify per work.
 - **Audio autoplay:** browsers block sound until a user gesture — gate audio start on the "enter" interaction and ship a mute control (§6.6). Also screen audio licenses like everything else.
+- **Recording copyright (v0.19):** a sound recording has its own copyright, separate from the composition. The soundtrack's historical recordings rely on Commons' public-domain determinations; those from 1925–1937 may still be protected in the US until 2026–2033 (§8.7). Re-screen before a public deployment.
 - **Vertical traversal:** ✅ addressed (v0.16) — the climb's position is scripted along the helix (nothing to clip into) and only yaw follows the spiral (~80°/s, eased in and out, no head-bob, mouse-look free). If it still proves uncomfortable for some visitors, slow `CLIMB_SPEED` or add a "fade instead" option.
 - **Commons etiquette / rate limits (v0.16):** non-standard thumbnail widths are refused and bursts are throttled (§8.2). A full `fetch:content` is therefore slow (art + 540 texts + ~400 exhibits — expect ~30 min); it saves progress and can resume (`EXHIBITS_ONLY=missing`).
-- **Cache size:** the exhibits add ~1,000 image files to `public/content/` (two sizes each). Fine locally; for a deploy, consider hosting `public/content/` on a CDN/bucket rather than shipping it inside `dist/`.
+- **Cache size:** the exhibits add ~1,000 image files to `public/content/` (two sizes each), and the soundtrack ~250 MB of MP3s (v0.19). Fine locally; for a deploy, consider hosting `public/content/` on a CDN/bucket rather than shipping it inside `dist/` (it must stay same-origin or send CORS headers — Web Audio can't read cross-origin audio without them).
 
 ---
 
 ## 13. Changelog
+
+- **v0.21 (2026-12-07):** **The way to the boiler room grows long and twists, and a lever moves its doors** (§2.8). **Longer:** after the stair, a 53 m corridor and a 12 m approach (≈86 m door to room middle, was 37), sparse bulbs, the corridor papers moved to the approach just before the room, and the boiler's sound gathering slowly the whole way. **The twist:** the long corridor's square section turns a full revolution along its middle 46 m (eased), as real geometry — faces, pipes, bulbs and their pools all follow it — and walking it, `PassageWarp` turns the whole drawn world about the corridor's axis so the floor underfoot stays level while the corridor ahead corkscrews away (the camera never tilts; collision and hand-overs unchanged). **The lever:** a DIVERTER lever by the boiler; pulling it clanks and groans (`AudioEngine.rumble`), shakes the view (skipped with reduced motion), shows "Something moved." and moves both doors to two other room-to-room hallways on different floors, re-basing the visitor invisibly into their side's new room (`nextPassageRoute`, `passageRebase`, `movePassage`, `passageRebasePose`). The route is session state; the texture budget now keeps the boiler room's objects on every floor. Verified: type-check, lint, **126 tests** (twist ends/smoothness/monotonic, no plain wall inside the twist, brick seams, walkable end to end on both sides, papers near the room, re-base round trip, route choice — other hallways, different floors, never an atrium's — and re-base onto the same side), and in the browser: the twisted corridor (the floor under the visitor checked level in the turned world), its pools of light on the twisted floor, the papers on the approach, the lever found by the reticle, the shake and notice, two pulls moving the doors (Mesoamerica → Greece on the Ground Floor and Polynesia → America on the Lantern Gallery), the hand-over to the new far side, and climbing out into the new hallway past its STAFF ONLY door.
+
+- **v0.20 (2026-12-05):** **A hand-picked collection, original-language shelves, and a passage under the Library.** **Collection (§8.8):** each room hangs paintings _of_ its culture (by anyone — an art-museum hang) and shows famous artifacts made _by_ it, from a reviewed list of 260 Wikimedia Commons images (`data/collection.ts`, `npm run fetch:collection`), 3 paintings + 4 artifacts per visit, falling back to the random pool. **Original-language shelves (§8.9):** the middle bookcase holds the culture's own literature in its own language and script — Homer in Greek, the Analects in classical Chinese, Bashō in Japanese, Hafez in Persian, Kālidāsa in Devanagari, the Eddas, Chimalpahin in Nahuatl, Old Kingdom hieroglyphs — from Gutenberg, Perseus, Wikisource, Aozora Bunko and the TLA (`data/originals.ts`, `npm run fetch:originals`); Native authors for the Plains and Pacific Northwest; Mesopotamia and Mali still to come. The reader gained language/direction tagging, verse lines, script font stacks and vertical CJK; spines letter CJK titles upright. **The service passage (§2.8):** a STAFF ONLY door in the Ground Floor's Teeth & Bones hallway leads down iron stairs, through a bent brick corridor and a boiler room full of occult objects, and up into the Lantern Gallery's Spiders & Scorpions hallway — handed over invisibly in the middle of the boiler room, like a hallway's bend (point-symmetric geometry, a sight-line proof). Stairs move the camera (`WalkArea.floorY`); fog thickens below; the music gives way to a generated boiler (rumble, hum, steam, knocking pipes). **Also:** the Met retired its search API, so the random-pool fetcher now samples department listings; Commons TIFF thumbnails work; the texture budget keeps the boiler room's objects on both floors. Verified: type-check, lint, **118 tests** (passage symmetry, hand-over round trip, floor heights, sight lines, above-ground clearance; collection/shelf data; provider collection, own-language shelf and top-up with no repeats; texture budget), all 260 collection images and the shelves fetched with licenses checked, and in the browser — curated paintings/artifacts in Egypt, the door opening, descending the stair, the boiler room, the hand-over from Tudor England (floor 1) to Ancient India (floor 3) at the mirrored point, climbing out into Spiders & Scorpions, and the music-to-boiler audio blend.
+
+- **v0.19 (2026-11-13):** **A recorded soundtrack replaces the drones** (§6.6, §8.7). The Library now plays **openly licensed music from Wikimedia Commons**. Its "utopian scholastic" **house music** — J. S. Bach by Kimiko Ishizaka (CC0 Goldberg Variations + Well-Tempered Clavier) — plays in the atria, on the stair and in the hallways. Each of the 18 rooms plays a **short playlist from (or about) its culture**: guqin for China, Carnatic veena for India, Palestrina and Tallis for Italy and Tudor England, Respighi's _Pines of Rome_, Hawaiian steel guitar, kulning and langeleik for the Vikings, Ottoman and Persian maqam for the Islamic Golden Age, and so on — **65 tracks, ~3½ hours**. The Plains, Pacific Northwest and Mesoamerica rooms deliberately play **field recordings of their landscapes** rather than living communities' songs (or, for Mesoamerica, music that doesn't survive). New `npm run fetch:music` (`scripts/fetch-music.ts`, also run by `fetch:content`) re-checks every file's license on Commons, downloads MP3s to `public/content/music/` and writes `music.json`; picks and labels live in `data/soundtrack.ts`. **Engine:** playlists stream through `<audio>` elements (no full decode), play in order and loop, pause rather than stop when you leave (so they resume where you left off), go through a gentle compressor, and pause while muted. The hallway walk is now a three-way blend — _room → house music at the bend → the room ahead_ — equal-power and symmetric (`audio/mix.ts`). The generated beds remain the fallback with no soundtrack. **UI:** a "♪ now playing" caption under the HUD buttons; Sources lists the room's tracks and the house music; the admin's music card shows each room's default playlist with players and its rationale. **Model:** `RoomTheme.ambientAudio*` → `RoomTheme.music: MusicTrack[]`, plus `Museum.houseMusic`; curated music (§8.6) becomes a room's one-track playlist. Verified: lint, type-check, **99/99 tests** (the mix — constant power, symmetric hand-over, house music shared without a bump; soundtrack data and `applySoundtrack`; curation over the soundtrack), all 65 downloads license-checked, and in the browser — house music streaming in the atrium (range requests), the hallway blend into Egypt with its track resuming where it left off, a room's guqin with its caption, Sources and the admin card.
+
+- **v0.18 (2026-10-24):** **Curation admin** (§8.6, started on the `curation-admin` branch). A local admin page (`npm run admin` → `/admin.html`) lists every room and hallway with its exhibit spots. The owner can pin their own image to any spot — replacing the random downloaded pick there on every visit, empty spots unchanged — and give any room or atrium its own music, which replaces the generated bed. Every item requires a title, a license and a source (§8.4). Files and `curation.json` are committed under `public/curation/`. The save API is a dev-only Vite plugin (`scripts/curation-admin.mjs`) that validates against the real rooms and spots and names files itself; the museum applies curation on top of the download (`content/curation.ts`) and reloads it live when the admin saves. Also: `ArtImage` now fails safe (a missing image shows a plain card), and labels and Sources show the rights note for own-work items. Verified: lint, type-checked build, **87/87 tests** (targets, credit validation, apply, invalid/escaping paths), and in the browser — pin, edit, live update in an open museum tab, remove, music set/credit/remove, and the API refusing bad requests.
 
 - **v0.17 (2026-10-22):** **Spruce-up pass** (§10 "Spruce-up review", items 1–6; items 7–16 added as possible to-dos). **Labels:** printed museum label cards for every painting, shelf artifact, centrepiece and hallway exhibit (title · maker/date · provider + license), drawn on canvas and kept out of the pick-ray. **Spines:** each shelf's book spines are titled (one canvas texture per shelf, gilt bands, vertical titles) over still-clickable book boxes. **Wall text:** an introductory panel beside every doorway, facing its hallway — floor, room name, dates, a short original paragraph for each of the 18 cultures and each atrium (`data/introductions.ts`). **Surfaces:** ten procedural floor styles and six wall styles (`scene/surfaces.ts`), one of each per culture in `data/themes.ts` (e.g. Egypt flagstone + ashlar, Renaissance Italy marble checker + plaster, Edo Japan tatami + shoji, the Islamic Golden Age tile + a zellige dado), with baked corner/floor/ceiling shading, plus real skirting, cornice and door architraves. **Cases:** shelf artifacts and centrepieces now stand on mounted cards in glass cases (shared `props/Vitrine.tsx`, also used in the hallways); the bookcase is now an open shelf over a cupboard; the centrepiece case blocks walking. **Atrium:** three hanging lanterns replace the key light that had ended up inside the stair tower; warmer, lighter stone. Verified: lint, type-checked build, **76/76 tests** (text layout, surface styles per theme, wall text coverage, label content, color shading), and in the browser (Egypt, Edo Japan, the Islamic Golden Age, the atrium, a hallway plate and an intro panel — screenshotted).
 

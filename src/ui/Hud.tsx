@@ -26,9 +26,12 @@ export function Hud({
   const toggleMute = useMuseumStore((s) => s.toggleMute);
   const muted = useMuseumStore((s) => s.muted);
   const audioEnabled = useMuseumStore((s) => s.audioEnabled);
+  const nowPlaying = useMuseumStore((s) => s.nowPlaying);
   const hallwayId = useMuseumStore((s) => s.hallway?.id ?? null);
   const climb = useMuseumStore((s) => s.climb);
   const stairPrompt = useMuseumStore((s) => s.stairPrompt);
+  const below = useMuseumStore((s) => s.passage);
+  const notice = useMuseumStore((s) => s.notice);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,12 +60,21 @@ export function Hud({
     ? climb?.dir === 1
       ? "Ascending the stair"
       : "Descending the stair"
-    : (hallway?.title ?? room.title);
+    : below
+      ? below.room
+        ? "The Boiler Room"
+        : "Service Passage"
+      : (hallway?.title ?? room.title);
   const sub = climbingTo
     ? `toward ${climbingTo.title}`
-    : hallway
-      ? `${hallway.subtitle} · between ${between}`
-      : `Library of Babel · ${floorTitle}`;
+    : below
+      ? // No floor down here (§2.8) — it isn't on any plan of the Library.
+        below.room
+        ? "Somewhere beneath the Library"
+        : "Staff only · mind the steps"
+      : hallway
+        ? `${hallway.subtitle} · between ${between}`
+        : `Library of Babel · ${floorTitle}`;
 
   return (
     <>
@@ -85,12 +97,31 @@ export function Hud({
       <button className="sources-btn" onClick={openCredits}>
         Sources
       </button>
+      {audioEnabled && !muted && nowPlaying && (
+        // Keyed by track so each new piece fades in (§6.6); full credit is in Sources.
+        <p
+          key={`${nowPlaying.title}|${nowPlaying.creator ?? ""}`}
+          className="now-playing"
+          aria-live="polite"
+        >
+          <span aria-hidden="true">♪ </span>
+          {nowPlaying.title}
+          {nowPlaying.creator && <span className="now-playing__by"> · {nowPlaying.creator}</span>}
+        </p>
+      )}
 
       {isLocked && !overlayOpen && (
         <div className="reticle" aria-hidden="true">
           <span className={`reticle__dot${hovered ? " reticle__dot--active" : ""}`} />
           {hovered && <span className="reticle__label">{hovered.label}</span>}
         </div>
+      )}
+
+      {notice && (
+        // Keyed by when, so each one plays its fade from the start (§2.8).
+        <p key={notice.at} className="notice" role="status">
+          {notice.text}
+        </p>
       )}
 
       {isLocked && !overlayOpen && !climb && stairPrompt && (

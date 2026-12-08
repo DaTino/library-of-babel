@@ -7,7 +7,8 @@ export type InteractKind =
   | "centerpiece"
   | "specimen" // a hallway exhibit (§9.1)
   | "exit" // a doorway — hover shows where it leads (walk through to travel)
-  | "stairs"; // the up/down flight inside the stair tower (§2.6)
+  | "stairs" // the up/down flight inside the stair tower (§2.6)
+  | "lever"; // the lever by the boiler — moves the service passage's doors (§2.8)
 
 /** Stamped onto a mesh's `userData` to make it raycast-interactable (§6.5).
  *  Carries the underlying asset so a click can open the right overlay (§7). */

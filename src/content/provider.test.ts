@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createCachedProvider } from "./provider";
-import type { CachedManifest } from "./types";
+import { ORIGINALS_SHELF, createCachedProvider } from "./provider";
+import type { CachedManifest, CollectionManifest } from "./types";
 import type { Artwork, BookRef } from "../model/types";
 import { FLOORS } from "../config/layout";
 import { deriveMuseum } from "../model/deriveMuseum";
@@ -99,6 +99,71 @@ describe("createCachedProvider — hallway exhibits (§9.1)", () => {
     const hallways = museum.floors.flatMap((f) => f.hallways);
     expect(hallways).toHaveLength(36);
     for (const h of hallways) expect(h.exhibits).toHaveLength(8);
+  });
+});
+
+describe("createCachedProvider — the hand-picked collection (§8.8)", () => {
+  const collection: CollectionManifest = {
+    generatedAt: "t",
+    paintings: { egypt: Array.from({ length: 6 }, (_, i) => art(`painting-${i}`)) },
+    artifacts: { egypt: Array.from({ length: 8 }, (_, i) => art(`artifact-${i}`)) },
+    occult: [art("col-occult-3-pazuzu")],
+  };
+  const p = createCachedProvider(manifest, { collection });
+
+  it("hangs curated paintings on the walls and curated artifacts in the cases", () => {
+    const c = p.contentFor(floor, "egypt");
+    const paintings = c.artWalls.map((w) => w.painting.id);
+    const artifacts = [...c.artWalls.map((w) => w.shelfItem.id), c.centerpiece!.id];
+    expect(paintings.every((id) => id.startsWith("painting-"))).toBe(true);
+    expect(artifacts.every((id) => id.startsWith("artifact-"))).toBe(true);
+    expect(new Set(artifacts).size).toBe(4);
+  });
+
+  it("falls back to the random pool for a culture with nothing curated", () => {
+    const c = p.contentFor(floor, "greece");
+    expect(c.artWalls[0].painting.id).not.toMatch(/^painting-/);
+  });
+
+  it("supplies the boiler room's objects, or placeholders without a collection", () => {
+    expect(p.passageExhibits!().map((a) => a.id)).toEqual(["col-occult-3-pazuzu"]);
+    expect(provider.passageExhibits!()).toHaveLength(14);
+  });
+});
+
+describe("createCachedProvider — original-language shelves (§8.9)", () => {
+  const own = (n: number): BookRef[] =>
+    Array.from({ length: n }, (_, i) => ({ ...book(`grc-${i}`), language: "grc" }));
+  const museumWith = (n: number) =>
+    deriveMuseum(
+      FLOORS,
+      createCachedProvider(manifest, {
+        originals: { generatedAt: "t", cultures: { greece: own(n) } },
+      }),
+    );
+  const greekShelves = (n: number) =>
+    museumWith(n)
+      .floors.flatMap((f) => f.rooms)
+      .find((r) => r.culture === "greece")!
+      .artWalls.map((w) => w.shelf);
+
+  it("gives one bookcase the culture's own works; the others stay Babel", () => {
+    const [a, b, c] = greekShelves(12);
+    expect(b.filter((x) => x.language === "grc")).toHaveLength(10);
+    for (const s of [a, c]) expect(s.some((x) => x.language === "grc")).toBe(false);
+  });
+
+  it("tops a thin corpus up to a full shelf from the Babel pool", () => {
+    const shelf = greekShelves(3)[ORIGINALS_SHELF];
+    expect(shelf).toHaveLength(10);
+    expect(shelf.filter((x) => x.language === "grc")).toHaveLength(3);
+  });
+
+  it("still never repeats a book anywhere", () => {
+    const ids = museumWith(3)
+      .floors.flatMap((f) => f.rooms)
+      .flatMap((r) => r.artWalls.flatMap((w) => w.shelf.map((x) => x.id)));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 

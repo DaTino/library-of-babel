@@ -8,12 +8,14 @@ import type {
   Floor,
   Hallway,
   Museum,
+  Passage,
   Room,
   RoomTheme,
 } from "./types";
 import type { FloorConfig } from "../config/layout";
 import { FLOORS } from "../config/layout";
 import { HALLWAY_EXHIBITS } from "../config/hallways";
+import { PASSAGE_HALLWAYS } from "../config/passage";
 import { EXHIBIT_CATEGORIES, EXHIBIT_CATEGORY_IDS, arrangeExhibits } from "../data/exhibits";
 import { cultureTitle } from "./labels";
 
@@ -35,6 +37,8 @@ export interface ContentProvider {
   /** One hallway's 8 exhibits in slot order (§9.1). Optional: providers that
    *  don't supply exhibits get placeholders. */
   exhibitsFor?(floor: FloorConfig, hallwayId: string, category: ExhibitCategoryId): Exhibit[];
+  /** The boiler room's occult objects (§2.8). Optional: none → placeholders. */
+  passageExhibits?(): Artwork[];
 }
 
 // Wall-index conventions (§3.1): art on even walls, exits on odd walls.
@@ -193,7 +197,19 @@ export function deriveMuseum(
     };
   });
 
-  return { floors: builtFloors };
+  return { floors: builtFloors, passage: derivePassage(builtFloors, content) };
+}
+
+/** The service passage (§2.8), if both of its configured hallways exist. */
+function derivePassage(floors: Floor[], content: ContentProvider): Passage | undefined {
+  const all = floors.flatMap((f) => f.hallways);
+  const [a, b] = PASSAGE_HALLWAYS.map((c) => all.find((h) => h.category === c));
+  if (!a || !b || a.floorLevel === b.floorLevel) return undefined;
+  return {
+    id: "passage:boiler-room",
+    hallways: [a.id, b.id],
+    exhibits: content.passageExhibits?.() ?? [],
+  };
 }
 
 /** Flat id → Hallway lookup across the whole tower. */

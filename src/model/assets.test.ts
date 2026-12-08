@@ -119,4 +119,10 @@ describe("floorArtUrls (texture budget §12)", () => {
   it("returns an empty set for a level that doesn't exist", () => {
     expect(floorArtUrls(twoFloor, 99).size).toBe(0);
   });
+
+  it("keeps the boiler room's objects on every floor — the lever can move it (§2.8)", () => {
+    const passage = museum.passage!;
+    const url = passage.exhibits[0].thumbUrl;
+    for (const f of museum.floors) expect(floorArtUrls(museum, f.level).has(url)).toBe(true);
+  });
 });

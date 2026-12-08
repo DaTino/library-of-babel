@@ -56,9 +56,21 @@ export const placeholderArtwork = (id: string, title: string, culture: CultureId
   source: stubSource("Placeholder Collection"),
 });
 
+/** Stand-ins for the boiler room's 14 occult objects (§2.8) until the
+ *  collection is fetched; the number in each id picks its slot. */
+export const PLACEHOLDER_OCCULT: Artwork[] = Array.from({ length: 14 }, (_, i) => ({
+  id: `col-occult-${i + 1}-placeholder`,
+  title: "Untitled — the boiler room",
+  creator: "Unknown",
+  imageUrl: PLACEHOLDER_IMG,
+  thumbUrl: PLACEHOLDER_IMG,
+  source: stubSource("Placeholder Collection"),
+}));
+
 export const placeholderContent: ContentProvider = {
   themeFor: (culture) => CULTURE_THEMES[culture],
   atriumTheme: () => ATRIUM_THEME,
+  passageExhibits: () => PLACEHOLDER_OCCULT,
   contentFor: (floor, culture): RoomContent => {
     const label = `${culture} · ${floor.id}`;
     return {

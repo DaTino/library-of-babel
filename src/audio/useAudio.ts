@@ -1,34 +1,35 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { Room } from "../model/types";
+import type { MusicTrack, Room } from "../model/types";
 import { useMuseumStore } from "../state/store";
 import { audioEngine, type MixEntry } from "./AudioEngine";
-import { profileForRoom } from "./profiles";
-
-const bedKey = (room: Room) => (room.kind === "atrium" ? "atrium" : (room.culture ?? room.id));
-
-const bedFor = (room: Room, weight: number): MixEntry => ({
-  key: bedKey(room),
-  profile: profileForRoom(room.kind, room.culture),
-  weight,
-});
+import { mixFor, mixForPassage } from "./mix";
 
 /**
  * Wires the ambient audio engine to where the visitor is (§6.6). In a room you
- * hear its bed; walking a hallway (§2.7) blends the two rooms it joins by how
- * far along you are (equal-power, so the loudness stays steady). Audio starts
- * on the first user gesture (autoplay policy).
+ * hear its music (or the house music, or its generated bed); walking a hallway
+ * (§2.7) blends from the room behind you, through the house music at the bend,
+ * into the room ahead (see mixFor). Audio starts on the first user gesture
+ * (autoplay policy). The engine reports what's playing for the HUD.
  */
-export function useAudio(room: Room, rooms: Map<string, Room>) {
+export function useAudio(
+  room: Room,
+  rooms: Map<string, Room>,
+  house: MusicTrack[] | undefined,
+  /** The far room of the hallway holding this room's service-passage door (§2.8). */
+  passageHallOtherId?: string,
+) {
   const muted = useMuseumStore((s) => s.muted);
   const hallway = useMuseumStore((s) => s.hallway);
+  const passage = useMuseumStore((s) => s.passage);
 
   const mix = useMemo<MixEntry[]>(() => {
+    if (passage && passageHallOtherId) {
+      return mixForPassage(room, rooms.get(passageHallOtherId), passage.t, house);
+    }
     const other = hallway ? rooms.get(hallway.otherRoomId) : undefined;
-    if (!hallway || !other) return [bedFor(room, 1)];
-    const a = (hallway.t * Math.PI) / 2;
-    return [bedFor(room, Math.cos(a)), bedFor(other, Math.sin(a))];
-  }, [room, rooms, hallway]);
-  const walking = hallway !== null;
+    return mixFor(room, other, hallway?.t ?? null, house);
+  }, [room, rooms, hallway, passage, passageHallOtherId, house]);
+  const walking = hallway !== null || passage !== null;
 
   const mixRef = useRef(mix);
   useEffect(() => {
@@ -50,6 +51,11 @@ export function useAudio(room: Room, rooms: Map<string, Room>) {
       window.removeEventListener("keydown", onGesture);
     };
   }, []);
+
+  useEffect(
+    () => audioEngine.onNowPlaying((np) => useMuseumStore.getState().setNowPlaying(np)),
+    [],
+  );
 
   useEffect(() => {
     // Track footsteps closely in a hallway; crossfade gently after a jump.

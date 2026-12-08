@@ -220,6 +220,34 @@ body {
   border-color: var(--accent);
 }
 
+/* ---- Now playing (§6.6) — a quiet caption under the buttons ---- */
+.now-playing {
+  position: absolute;
+  top: 4.4rem;
+  right: 1.5rem;
+  z-index: 20;
+  max-width: min(24rem, calc(100vw - 3rem));
+  margin: 0;
+  font-family: ui-serif, Georgia, serif;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: right;
+  color: var(--muted);
+  pointer-events: none;
+  animation: now-playing-in 1.2s ease-out both;
+}
+
+.now-playing__by {
+  opacity: 0.75;
+}
+
+@keyframes now-playing-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.2rem);
+  }
+}
+
 /* ---- Overlay shell ---- */
 .overlay-root {
   position: fixed;
@@ -441,6 +469,91 @@ body {
   hyphens: auto;
 }
 
+/* ---- Original-language works (§8.9) ---- */
+.reader__gloss {
+  margin: -1rem 0 1.5rem;
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+
+.reader__page--lines p {
+  white-space: pre-line;
+  hyphens: none;
+}
+
+.reader__page:lang(grc),
+.reader__page:lang(el) {
+  font-family: "Gentium Plus", "Palatino Linotype", "Noto Serif", Georgia, serif;
+}
+
+.reader__page:lang(ja) {
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", "MS Mincho", serif;
+  line-height: 1.9;
+}
+
+.reader__page:lang(lzh),
+.reader__page:lang(zh) {
+  font-family: "Songti TC", "MingLiU", "PMingLiU", "Noto Serif TC", "SimSun", serif;
+  line-height: 1.9;
+}
+
+.reader__page:lang(ar),
+.reader__page:lang(fa) {
+  font-family: "Amiri", "Traditional Arabic", "Noto Naskh Arabic", "Times New Roman", serif;
+  font-size: 1.25rem;
+  line-height: 2;
+}
+
+.reader__page:lang(egy) {
+  font-size: 1.15rem;
+  line-height: 1.9;
+}
+
+.reader__glyphs {
+  font-family: "Segoe UI Historic", "Noto Sans Egyptian Hieroglyphs", "Aegyptus", serif;
+  font-size: 2.6em;
+  line-height: 1.3;
+}
+
+.reader__page:lang(sa) {
+  font-family: "Noto Serif Devanagari", "Nirmala UI", "Mangal", "Kokila", serif;
+  font-size: 1.15rem;
+  line-height: 2;
+}
+
+/* Vertical Chinese/Japanese: columns run top to bottom, right to left. */
+/* The scroller is vertical-rl too, so it starts at the right edge (the
+   beginning) and scrolls left as you read. */
+.reader__scroll--vertical {
+  writing-mode: vertical-rl;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.reader__page--vertical {
+  writing-mode: vertical-rl;
+  max-width: none;
+  height: calc(100% - 4rem);
+  max-height: 44rem;
+  margin: 2rem 3rem;
+  padding: 0 0 0 4rem;
+}
+
+.reader__page--vertical h1 {
+  margin: 0 0 0 0.4rem;
+}
+
+.reader__page--vertical .reader__gloss,
+.reader__page--vertical .attribution,
+.reader__page--vertical .reader__note {
+  writing-mode: horizontal-tb;
+  max-width: 16rem;
+}
+
+.reader__page--vertical p {
+  margin: 0 0 0 1.4rem;
+}
+
 .reader__page .attribution {
   margin-top: 2.5rem;
   padding-top: 1.2rem;
@@ -552,6 +665,15 @@ body {
   padding: 0.05rem 0.4rem;
 }
 
+.credits__group {
+  padding: 0.9rem 0 0.3rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
 .credits__audio {
   margin: 1rem 0 0;
   padding-top: 0.8rem;
@@ -585,6 +707,62 @@ body {
   padding: 0.45rem 0.9rem;
   pointer-events: none;
   white-space: nowrap;
+}
+
+/* "Something moved." — after the lever in the boiler room (§2.8): appears,
+   lingers, fades; it stays in the DOM (invisible) until the next one. */
+.notice {
+  position: fixed;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  z-index: 20;
+  margin: 0;
+  font-family: ui-serif, Georgia, serif;
+  font-style: italic;
+  font-size: 1.7rem;
+  letter-spacing: 0.06em;
+  color: #e6d9bd;
+  text-shadow:
+    0 0 18px rgba(0, 0, 0, 0.95),
+    0 0 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  white-space: nowrap;
+  opacity: 0;
+  animation: notice 5s ease forwards;
+}
+
+@keyframes notice {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.02em;
+  }
+  14% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice {
+    animation-name: notice-still;
+  }
+}
+
+@keyframes notice-still {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .stair-hint b {

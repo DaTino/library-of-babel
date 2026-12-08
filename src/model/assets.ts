@@ -112,5 +112,9 @@ export function floorArtUrls(museum: Museum, level: number): Set<string> {
     add(room.centerpiece);
   }
   for (const h of floor.hallways ?? []) h.exhibits.forEach(add);
+  // The service passage (§2.8) is seen from both of its floors — the floor
+  // changes in the middle of its boiler room — and its lever can move it to any
+  // floor, so its objects count on every floor.
+  museum.passage?.exhibits.forEach(add);
   return urls;
 }

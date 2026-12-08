@@ -220,7 +220,8 @@ function Books({ books }: { books: BookRef[] }) {
           userData={interactable({
             kind: "book",
             id: s.book.id,
-            label: s.book.title,
+            // Original-language works (§8.9) carry a short English gloss.
+            label: s.book.gloss ? `${s.book.title} — ${s.book.gloss}` : s.book.title,
             book: s.book,
           })}
         >
